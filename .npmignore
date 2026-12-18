@@ -12,4 +12,5 @@ test
 
 openapi.yml
 gulpfile.js
+eslint.config.js
 buildspec.yml

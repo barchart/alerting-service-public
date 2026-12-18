@@ -3,13 +3,14 @@ version: 0.2
 phases:
   install:
     runtime-versions:
-      nodejs: 20.x
+      nodejs: 24.x
 
   pre_build:
     commands:
-      - npm install
+      - yarn install --frozen-lockfile
 
   build:
     commands:
-      - ./node_modules/.bin/gulp lint
-      - ./node_modules/.bin/gulp test
+      - yarn lint
+      - yarn test
+      - yarn build
