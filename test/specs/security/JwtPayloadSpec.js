@@ -1,4 +1,4 @@
-const JwtPayload = require('./../../../lib/security/JwtPayload');
+import JwtPayload from '../../../lib/security/JwtPayload.js';
 
 describe('When constructing a JwtPayload', () => {
 	'use strict';

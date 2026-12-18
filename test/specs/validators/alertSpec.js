@@ -1,4 +1,4 @@
-const validator = require('./../../../lib/data/validators/alert');
+import validator from '../../../lib/data/validators/alert.js';
 
 describe('When validating an alert object', () => {
 	'use strict';

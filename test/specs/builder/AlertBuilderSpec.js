@@ -1,46 +1,18 @@
-const AlertBuilder = require('../../../lib/builder/builders/AlertBuilder');
+import AlertBuilder from '../../../lib/builder/builders/AlertBuilder.js';
 
-const AlertManager = require('../../../lib/AlertManager'),
-	AdapterForHttp = require('./../../../lib/adapters/AdapterForHttp'),
-	JwtProvider = require('../../../lib/security/JwtProvider'),
-	getJwtGenerator = require('../../../lib/security/demo/getJwtGenerator');
-
-const jwtGenerator = getJwtGenerator('00000000', 'barchart.com');
-const jwtProvider = new JwtProvider(jwtGenerator, 60000);
-const host = 'alerts-management-demo.barchart.com';
-const port = 443;
-const secure = true;
-
-jasmine.DEFAULT_TIMEOUT_INTERVAL = 60000;
-
-let operators = [];
-let properties = [];
-let types = [];
+const operators = [
+	{ operator_id: 2, operator_name: 'greater-than' },
+	{ operator_id: 3, operator_name: 'crosses' }
+];
+const properties = [
+	{ property_id: 2, accessor: [ 'open', 'Price' ], valid_operators: [ 2 ] }
+];
+const types = [
+	{ publisher_type_id: 1, transport: 'sms' }
+];
 
 describe('When constructing a AlertBuilder', () => {
 	let alertBuilder;
-
-	beforeAll(() => {
-		let alertManager = new AlertManager(host, port, secure, AdapterForHttp);
-		return alertManager.connect(jwtProvider).then((manager) => {
-			alertManager = manager;
-
-			return Promise.resolve()
-				.then(() => {
-					return Promise.all([
-						alertManager.getProperties(),
-						alertManager.getOperators(),
-						alertManager.getPublisherTypes()
-					]).then((data) => {
-						properties = data[0];
-						operators = data[1];
-						types = data[2];
-
-						return true;
-					});
-				});
-		});
-	});
 
 	beforeEach(() => {
 		alertBuilder = new AlertBuilder(operators, properties, types);
@@ -196,7 +168,7 @@ describe('When constructing a AlertBuilder', () => {
 
 			const builder = AlertBuilder.fromJSON(alert, operators, properties, types);
 
-			expect(builder).toEqual(alertBuilder);
+			expect(builder.build()).toEqual(alert);
 		});
 	});
 
