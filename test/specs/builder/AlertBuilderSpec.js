@@ -1,18 +1,31 @@
+import AlertManager from '../../../lib/AlertManager.js';
+import AdapterForHttp from '../../../lib/adapters/AdapterForHttp.js';
 import AlertBuilder from '../../../lib/builder/builders/AlertBuilder.js';
-
-const operators = [
-	{ operator_id: 2, operator_name: 'greater-than' },
-	{ operator_id: 3, operator_name: 'crosses' }
-];
-const properties = [
-	{ property_id: 2, accessor: [ 'open', 'Price' ], valid_operators: [ 2 ] }
-];
-const types = [
-	{ publisher_type_id: 1, transport: 'sms' }
-];
+import JwtProvider from '../../../lib/security/JwtProvider.js';
+import getJwtGenerator from '../../../lib/security/demo/getJwtGenerator.js';
 
 describe('When constructing a AlertBuilder', () => {
+	const jwtGenerator = getJwtGenerator('00000000', 'barchart.com');
+	const jwtProvider = new JwtProvider(jwtGenerator, 60000);
+	const alertManager = new AlertManager('alerts-management-demo.barchart.com', 443, true, AdapterForHttp);
+
 	let alertBuilder;
+	let operators, properties, types;
+
+	beforeAll(async () => {
+		await alertManager.connect(jwtProvider);
+
+		[ properties, operators, types ] = await Promise.all([
+			alertManager.getProperties(),
+			alertManager.getOperators(),
+			alertManager.getPublisherTypes()
+		]);
+	}, 60000);
+
+	afterAll(() => {
+		alertManager.dispose();
+		jwtProvider.dispose();
+	});
 
 	beforeEach(() => {
 		alertBuilder = new AlertBuilder(operators, properties, types);

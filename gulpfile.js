@@ -112,7 +112,7 @@ gulp.task('build-example-bundle', () => {
 });
 
 gulp.task('build-test-bundle', () => {
-	const contents = fs.globSync('test/specs/**/*.js').sort()
+	const contents = fs.globSync('test/specs/**/*.js', { exclude: [ 'test/specs/builder/AlertBuilderSpec.js' ] }).sort()
 		.map((file) => `import ${JSON.stringify(`./${file.split(path.sep).join('/')}`)};`)
 		.join('\n');
 
