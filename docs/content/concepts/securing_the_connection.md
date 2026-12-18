@@ -76,7 +76,7 @@ Here are guidelines for token generation:
 Here is an example written for Node.js using the [jsonwebtoken](https://github.com/auth0/node-jsonwebtoken#readme) library.
 
 ```js
-const jwt = require('jsonwebtoken');
+import jwt from 'jsonwebtoken';
 
 const claims = {
 	userId: 'me',
@@ -94,25 +94,18 @@ const token = jwt.sign(claims, secret, { algorithm: 'HS256', expiresIn: '2 days'
 First, write a function that retrieves a signed token from a trusted source. The function must conform to the [```Schema.JwtTokenGenerator```](/content/sdk/lib-security?id=callbacksjwttokengenerator) contract — which accepts no arguments and returns a ```String``` (synchronously or asynchronously). For example:
 
 ```js
-function getJwtToken() {
-	return Promise.resolve()
-		.then(() => {
-			// Retreive a signed token and return it. You'll probably want to delegate
-			// the actual work to a remote service. This helps to ensure your JWT signing
-			// secret cannot be compromised.
-
-			return token;
-		});
+async function getJwtToken() {
+	// Retrieve a signed token from your service, which holds the signing secret.
+	return fetchSignedToken();
 }
 ```
 
 Next, instantiate a [```JwtProvider```](/content/sdk/lib-security?id=jwtprovider) and pass the aforementioned function. Finally, call the [```AlertManager.connect```](/content/sdk/lib?id=alertmanagerconnect) function, as follows:
 
 ```js
-alertManager.connect(new JwtProvider(getJwtToken, 60 * 1000 * 5))
-	.then(() => {
-		// Ready to use ...
-	});
+await alertManager.connect(new JwtProvider(getJwtToken, 60 * 1000 * 5));
+
+// Ready to use ...
 ```
 
 #### Using the API

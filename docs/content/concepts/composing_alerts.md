@@ -73,18 +73,11 @@ In order to compose _condition_ objects, for your alerts, you'll need the listin
 #### Using the SDK
 
 ```js
-const promises = [
+const [availableTargets, availableProperties, availableOperators] = await Promise.all([
 	alertManager.getTargets(),
 	alertManager.getProperties(),
 	alertManager.getOperators()
-];
-
-return Promise.all(promises)
-	.then((results) => {
-		const availableTargets = results[0];
-		const availableProperties = results[1];
-		const availableOperators = results[2];
-	});
+]);
 ```
 
 #### Using the API

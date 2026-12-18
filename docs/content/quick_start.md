@@ -5,10 +5,10 @@ As a consumer of the Barchart Alerting Service, you have two options:
 1. Connect and communicate with the backend _by embedding this SDK in your software_, or
 2. Connect and communicate with the backend _by direct interaction with the REST interface_.
 
-**If you choose to use the SDK**, you can install it from NPM (Node Package Manager), as follows:
+**If you choose to use the SDK**, install it with Yarn.
 
 ```shell
-npm install @barchart/alerts-client-js -S
+yarn add @barchart/alerts-client-js
 ```
 
 **Otherwise, if you choose not to use the SDK**, please finish reviewing this page, then refer to the [API Reference](/content/api_reference) section.
@@ -55,10 +55,10 @@ The SDK provides an easy-to-use, promise-based mechanism for sending (and receiv
 Connect to the remote service, using the adapter for HTTP transport, as follows:
 
 ```js
-const AlertManager = require('@barchart/alerts-client-js/lib/AlertManager'),
-	AdapterForSocketIo = require('@barchart/alerts-client-js/lib/adapters/AdapterForSocketIo'),
-	JwtProvider = require('@barchart/alerts-client-js/lib/security/JwtProvider'),
-	jwtGeneratorFactory = require('@barchart/alerts-client-js/lib/security/demo/getJwtGenerator');
+import AlertManager from '@barchart/alerts-client-js/lib/AlertManager.js';
+import AdapterForSocketIo from '@barchart/alerts-client-js/lib/adapters/AdapterForSocketIo.js';
+import JwtProvider from '@barchart/alerts-client-js/lib/security/JwtProvider.js';
+import jwtGeneratorFactory from '@barchart/alerts-client-js/lib/security/demo/getJwtGenerator.js';
 
 const host = 'alerts-management-demo.barchart.com';
 const port = 443;
@@ -69,10 +69,13 @@ const alertManager = new AlertManager(host, port, secure, AdapterForSocketIo);
 const jwtGenerator = jwtGeneratorFactory('me', 'barchart.com');
 const jwtRefreshInterval = 60 * 1000 * 5;
 
-alertManager.connect(new JwtProvider(jwtGenerator, jwtRefreshInterval))
-	.then(() => {
-		// connected ...
-	});
+async function main() {
+	await alertManager.connect(new JwtProvider(jwtGenerator, jwtRefreshInterval));
+
+	// connected ...
+}
+
+main();
 ```
 
 #### Using the API
@@ -130,10 +133,9 @@ Assuming we've defined an alert (see [above](#defining-an-alert)), we need to sa
 #### Using the SDK
 
 ```js
-alertManager.createAlert(alertToCreate)
-	.then((alert) => {
-		console.log(`A new alert was created with ID: [ ${alert.alert_id} ].`);
-	});
+const alert = await alertManager.createAlert(alertToCreate);
+
+console.log(`A new alert was created with ID: [ ${alert.alert_id} ].`);
 ```
 
 #### Using the API
@@ -156,19 +158,17 @@ After an ```Alert``` has been saved, its ```alert_state``` will be ```Inactive``
 To start the alert, use the ```AlertManager.enableAlert``` function:
 
 ```js
-alertManager.enableAlert(alert)
-	.then(() => {
-		// Alert is starting ...
-	});
+await alertManager.enableAlert(alert);
+
+// Alert is starting ...
 ```
 
 To stop the alert, use the ```AlertManager.disableAlert``` function:
 
 ```js
-alertManager.disableAlert(alert)
-	.then(() => {
-		// Alert is stopping ...
-	});
+await alertManager.disableAlert(alert);
+
+// Alert is stopping ...
 ```
 
 #### Using the API
@@ -209,10 +209,9 @@ const query = { };
 query.user_id = 'me';
 query.alert_system = 'barchart.com';
 
-alertManager.retrieveAlerts(query)
-	.then((alerts) => {
-		console.log(`Retrieved alerts [ ${alerts.length} ] for [ ${query.user_id}@${query.alert_system} ]`);
-	});
+const alerts = await alertManager.retrieveAlerts(query);
+
+console.log(`Retrieved alerts [ ${alerts.length} ] for [ ${query.user_id}@${query.alert_system} ]`);
 ```
 
 #### Using the API

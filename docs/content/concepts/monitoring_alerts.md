@@ -30,10 +30,9 @@ const query = { };
 query.user_id = 'me';
 query.alert_system = 'barchart.com';
 
-alertManager.retrieveAlerts(query)
-	.then((alerts) => {
-		triggers.forEach(a => console.log(a));
-	});
+const alerts = await alertManager.retrieveAlerts(query);
+
+alerts.forEach(a => console.log(a));
 ```
 
 #### Using the API

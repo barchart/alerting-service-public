@@ -28,12 +28,11 @@ Each notification option is represented as a [```PublisherType```](/content/sdk/
 #### Using the SDK
 
 ```js
-return alertManager.getPublisherTypes()
-	.then((publisherTypes) => {
-		publisherTypes.forEach((pt) => {
-			console.log(`[ ${pt.transport} ] has identifier [ ${pt.publisher_type_id} ]`);	
-		});	
-	});
+const publisherTypes = await alertManager.getPublisherTypes();
+
+publisherTypes.forEach((pt) => {
+	console.log(`[ ${pt.transport} ] has identifier [ ${pt.publisher_type_id} ]`);
+});
 ```
 
 #### Using the API
@@ -79,10 +78,9 @@ const query = { };
 query.user_id = 'me';
 query.alert_system = 'barchart.com';
 
-return alertManager.getPublisherTypeDefaults()
-	.then((publisherTypeDefaults) => {
-		console.log(`The user [ ${query.user_id} ] has [ ${publisherTypeDefaults.length} ] preferences`);
-	});
+const publisherTypeDefaults = await alertManager.getPublisherTypeDefaults(query);
+
+console.log(`The user [ ${query.user_id} ] has [ ${publisherTypeDefaults.length} ] preferences`);
 ```
 
 #### Using the API
@@ -110,10 +108,9 @@ ptd.allow_window_start = '08:00';
 ptd.allow_window_end = '17:00';
 ptd.active_alert_types = [ 'price' ];
 
-return alertManager.assignPublisherTypeDefault(ptd)
-	.then((saved) => {
-		console.log(saved);
-	});
+const saved = await alertManager.assignPublisherTypeDefault(ptd);
+
+console.log(saved);
 ```
 
 #### Using the API

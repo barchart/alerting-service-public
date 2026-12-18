@@ -31,10 +31,9 @@ Let's define an _alert_ with one condition — _Apple stock trades over $600 per
 We can save the _alert_ by calling the [```AlertManager.createAlert```](/content/sdk/lib?id=alertmanagercreatealert) function.
 
 ```js
-alertManager.createAlert(alertToCreate)
-	.then((saved) => {
-		console.log(`A new alert was created with ID: [ ${saved.alert_id} ]`);
-	});
+const saved = await alertManager.createAlert(alertToCreate);
+
+console.log(`A new alert was created with ID: [ ${saved.alert_id} ]`);
 ```
 
 #### Using the API
@@ -143,10 +142,9 @@ const abbreviated = { };
 
 abbreviated.alert_id = alert.alert_id;
 
-alertManager.enableAlert(abbreviated)
-	.then((updated) => {
-		console.log(`Alert [ ${updated.alert_id} ] state is now [ ${updated.alert_state} ]`);
-	});
+const updated = await alertManager.enableAlert(abbreviated);
+
+console.log(`Alert [ ${updated.alert_id} ] state is now [ ${updated.alert_state} ]`);
 ```
 
 #### Using the API
@@ -179,10 +177,9 @@ const abbreviated = { };
 
 abbreviated.alert_id = alert.alert_id;
 
-alertManager.disableAlert(abbreviated)
-	.then((updated) => {
-		console.log(`Alert [ ${updated.alert_id} ] state is now [ ${updated.alert_state} ]`);
-	});
+const updated = await alertManager.disableAlert(abbreviated);
+
+console.log(`Alert [ ${updated.alert_id} ] state is now [ ${updated.alert_state} ]`);
 ```
 
 #### Using the API
@@ -216,10 +213,9 @@ const payload = { };
 payload.user_id = 'me';
 payload.alert_system = 'barchart.com';
 
-alertManager.enableAlerts(payload)
-	.then((success) => {
-		console.log(`Command to start all alerts executed.`);
-	});
+await alertManager.enableAlerts(payload);
+
+console.log(`Command to start all alerts executed.`);
 ```
 
 #### Using the API
@@ -253,10 +249,9 @@ const payload = { };
 payload.user_id = 'me';
 payload.alert_system = 'barchart.com';
 
-alertManager.disableAlerts(payload)
-	.then((success) => {
-		console.log(`Command to stop all alerts executed.`);
-	});
+await alertManager.disableAlerts(payload);
+
+console.log(`Command to stop all alerts executed.`);
 ```
 
 #### Using the API
@@ -289,10 +284,9 @@ const abbreviated = { };
 
 abbreviated.alert_id = alert.alert_id;
 
-alertManager.deleteAlert(abbreviated)
-	.then((deleted) => {
-		console.log(`Alert [ ${deleted.alert_id} ] was deleted`);
-	});
+const deleted = await alertManager.deleteAlert(abbreviated);
+
+console.log(`Alert [ ${deleted.alert_id} ] was deleted`);
 ```
 
 #### Using the API

@@ -19,7 +19,7 @@ The Barchart Alerting Service supports two secure protocols:
 First, create an instance of the [```AlertManager```](/content/sdk/lib?id=alertmanager) class. In general, will only need to create one instance. Pick a transport protocol by passing an "adapter" as follows:
 
 ```js
-const AdapterForSocketIo = require('@barchart/alerts-client-js/lib/adapters/AdapterForSocketIo');
+import AdapterForSocketIo from '@barchart/alerts-client-js/lib/adapters/AdapterForSocketIo.js';
 
 const host = 'alerts-management-demo.barchart.com';
 const port = 443;
@@ -31,7 +31,7 @@ const manager = new AlertManager(host, port, secure, AdapterForSocketIo);
 or, alternately:
 
 ```js
-const AdapterForHttp = require('@barchart/alerts-client-js/lib/adapters/AdapterForHttp');
+import AdapterForHttp from '@barchart/alerts-client-js/lib/adapters/AdapterForHttp.js';
 
 const host = 'alerts-management-demo.barchart.com';
 const port = 443;
