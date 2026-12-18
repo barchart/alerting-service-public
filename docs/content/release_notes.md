@@ -1,5 +1,46 @@
 # Release Notes
 
+## 5.0.0
+**Bug Fixes**
+
+* Socket.IO requests now reject when authentication fails.
+
+**Technical Enhancements**
+
+* Converted promise chains to `async`/`await`.
+* Raised the minimum supported Node.js version to 24.
+* Migrated the SDK from CommonJS to ES modules (ESM).
+* SDK import paths no longer use the `lib/` prefix.
+* Added the [`@aws-sdk/credential-providers`](https://www.npmjs.com/package/@aws-sdk/credential-providers) dependency.
+* Added the [`esbuild`](https://esbuild.github.io/) dependency.
+* Added the [`eslint`](https://eslint.org/) dependency.
+* Added the [`jasmine`](https://github.com/jasmine/jasmine-npm) dependency.
+* Added the [`jasmine-core`](https://github.com/jasmine/jasmine) dependency.
+* Updated the [`@barchart/common-js`](https://www.npmjs.com/package/@barchart/common-js) package to the latest major version.
+* Updated the [`gulp`](https://gulpjs.com/) package to the latest major version.
+* Updated the [`gulp-awspublish`](https://www.npmjs.com/package/gulp-awspublish) package to the latest major version.
+* Updated the [`gulp-rename`](https://github.com/hparra/gulp-rename) package to the latest major version.
+* Updated the [`gulp-replace`](https://github.com/lazd/gulp-replace) package to the latest major version.
+* Updated the [`log4js`](https://github.com/log4js-node/log4js-node) package to the latest major version.
+* Updated the [`uuid`](https://github.com/uuidjs/uuid) package to the latest major version.
+* Removed the [`@babel/core`](https://babeljs.io/docs/babel-core) dependency.
+* Removed the [`aws-sdk`](https://www.npmjs.com/package/aws-sdk) dependency.
+* Removed the [`babelify`](https://github.com/babel/babelify) dependency.
+* Removed the [`browserify`](https://github.com/browserify/browserify) dependency.
+* Removed the [`git-get-status`](https://www.npmjs.com/package/git-get-status) dependency.
+* Removed the [`glob`](https://github.com/isaacs/node-glob) dependency.
+* Removed the [`gulp-jasmine`](https://github.com/sindresorhus/gulp-jasmine) dependency.
+* Removed the [`gulp-jshint`](https://github.com/spalger/gulp-jshint) dependency.
+* Removed the [`jshint`](https://jshint.com/) dependency.
+* Removed the [`vinyl-buffer`](https://github.com/hughsk/vinyl-buffer) dependency.
+* Removed the [`vinyl-source-stream`](https://github.com/hughsk/vinyl-source-stream) dependency.
+* Replaced live demo service requests in the builder tests with local fixtures.
+* S3 uploads for documentation and browser examples set the `public-read` ACL explicitly.
+
+**Configuration Changes**
+
+* Development and CI use Yarn.
+
 ## 4.21.4
 **Other**
 
