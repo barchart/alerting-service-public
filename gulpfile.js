@@ -1,39 +1,59 @@
-const gulp = require('gulp');
+import gulp from 'gulp';
 
-const exec = require('child_process').exec,
-	fs = require('fs'),
-	path = require('path');
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { promisify } from 'node:util';
 
-const AWS = require('aws-sdk'),
-	awspublish = require('gulp-awspublish'),
-	browserify = require('browserify'),
-	buffer = require('vinyl-buffer'),
-	git = require('gulp-git'),
-	gitStatus = require('git-get-status'),
-	glob = require('glob'),
-	jasmine = require('gulp-jasmine'),
-	jshint = require('gulp-jshint'),
-	merge = require('merge-stream'),
-	prompt = require('gulp-prompt'),
-	rename = require('gulp-rename'),
-	replace = require('gulp-replace'),
-	source = require('vinyl-source-stream');
+import { fromIni } from '@aws-sdk/credential-providers';
+import awspublish from 'gulp-awspublish';
+import esbuild from 'esbuild';
+import git from 'gulp-git';
+import merge from 'merge-stream';
+import prompt from 'gulp-prompt';
+import rename from 'gulp-rename';
+import replace from 'gulp-replace';
+
+const push = promisify(git.push);
+const tag = promisify(git.tag);
 
 function getVersionFromPackage() {
 	return JSON.parse(fs.readFileSync('./package.json', 'utf8')).version;
 }
 
+function getReleaseBranchRefspec() {
+	const branch = execFileSync('git', ['branch', '--show-current'], { encoding: 'utf8' }).trim();
+
+	if (!branch) {
+		throw new Error('Release requires a checked-out branch. HEAD is detached.');
+	}
+
+	const ref = `refs/heads/${branch}`;
+
+	return `${ref}:${ref}`;
+}
+
+gulp.task('ensure-release-branch', (cb) => {
+	getReleaseBranchRefspec();
+
+	cb();
+});
+
 gulp.task('ensure-clean-working-directory', (cb) => {
-	gitStatus((err, status) => {
-		if (err, !status.clean) {
-			throw new Error('Unable to proceed, your working directory is not clean.');
+	execFile('git', [ 'status', '--porcelain' ], (error, stdout) => {
+		if (error) {
+			return cb(error);
+		}
+
+		if (stdout.trim()) {
+			return cb(new Error('Unable to proceed, your working directory is not clean.'));
 		}
 
 		cb();
 	});
 });
 
-gulp.task('bump-choice', (cb) => {
+gulp.task('bump-choice', () => {
 	const processor = prompt.prompt({
 		type: 'list',
 		name: 'bump',
@@ -41,75 +61,66 @@ gulp.task('bump-choice', (cb) => {
 		choices: ['patch', 'minor', 'major'],
 	}, (res) => {
 		global.bump = res.bump;
-
-		return cb();
 	});
 
 	return gulp.src(['./package.json']).pipe(processor);
 });
 
 gulp.task('bump-version', (cb) => {
-	exec(`npm version ${global.bump || 'patch'} --no-git-tag-version`, {
-		cwd: './'
-	}, (error) => {
-		if (error) {
-			cb(error);
-		}
-
-		cb();
-	});
+	execFile('yarn', [ 'version', `--${global.bump || 'patch'}`, '--no-git-tag-version' ], cb);
 });
 
 gulp.task('embed-version', () => {
 	const version = getVersionFromPackage();
 
-	const meta = gulp.src(['./lib/meta.js'])
-		.pipe(replace(/(version:\s*')([0-9]+\.[0-9]+\.[0-9]+)(')/g, '$1' + version + '$3'))
+	const sdk = gulp.src(['./lib/index.js'])
+		.pipe(replace(/^const version = '[0-9]+\.[0-9]+\.[0-9]+';$/m, `const version = '${version}';`))
 		.pipe(gulp.dest('./lib/'));
 
 	const coverpage = gulp.src(['./docs/_coverpage.md'])
 		.pipe(replace(/[0-9]+\.[0-9]+\.[0-9]+/g, version))
 		.pipe(gulp.dest('./docs/'));
 
-	return merge(meta, coverpage);
+	return merge(sdk, coverpage);
 });
 
 gulp.task('commit-changes', () => {
-	return gulp.src(['./', './test/', './package.json', './lib/meta.js', './docs/_coverpage.md', './example/browser/example.js'])
+	return gulp.src(['./', './test/', './package.json', './lib/index.js', './docs/_coverpage.md', './example/browser/example.js'])
 		.pipe(git.add())
 		.pipe(git.commit('Release. Bump version number'));
 });
 
-gulp.task('push-changes', (cb) => {
-	git.push('origin', 'master', cb);
-});
+gulp.task('push-changes', () => push('origin', getReleaseBranchRefspec(), { args: '--no-follow-tags' }));
 
-gulp.task('create-tag', (cb) => {
+gulp.task('create-tag', async () => {
+	const branchRefspec = getReleaseBranchRefspec();
 	const version = getVersionFromPackage();
+	const tagRef = `refs/tags/${version}`;
 
-	git.tag(version, 'Release ' + version, (error) => {
-		if (error) {
-			return cb(error);
-		}
-
-		git.push('origin', 'master', { args: '--tags' }, cb);
-	});
+	await push('origin', branchRefspec, { args: '--no-follow-tags' });
+	await tag(version, 'Release ' + version);
+	await push('origin', `${tagRef}:${tagRef}`, { args: '--no-follow-tags' });
 });
 
 gulp.task('build-example-bundle', () => {
-	return browserify(['./example/browser/js/startup.js'])
-		.bundle()
-		.pipe(source('example.js'))
-		.pipe(buffer())
-		.pipe(gulp.dest('./example/browser/'));
+	return esbuild.build({
+		entryPoints: [ './example/browser/js/startup.js' ],
+		bundle: true,
+		outfile: './example/browser/example.js',
+		target: 'es2018'
+	});
 });
 
 gulp.task('build-test-bundle', () => {
-	return browserify({entries: glob.sync('test/specs/**/[!AlertBuilderSpec]*.js')})
-		.bundle()
-		.pipe(source('SpecRunner.js'))
-		.pipe(buffer())
-		.pipe(gulp.dest('./test/'));
+	const contents = fs.globSync('test/specs/**/*.js').sort()
+		.map((file) => `import ${JSON.stringify(`./${file.split(path.sep).join('/')}`)};`)
+		.join('\n');
+
+	return esbuild.build({
+		stdin: { contents, resolveDir: import.meta.dirname },
+		bundle: true,
+		outfile: './test/SpecRunner.js'
+	});
 });
 
 gulp.task('build', gulp.series('build-example-bundle'));
@@ -120,13 +131,13 @@ gulp.task('upload-example-page-to-S3', () => {
 		params: {
 			Bucket: 'barchart-examples'
 		},
-		credentials: new AWS.SharedIniFileCredentials({profile: 'default'})
+		credentials: fromIni({profile: 'default'})
 	});
 
-	let headers = {'Cache-Control': 'no-cache'};
+	let headers = {'Cache-Control': 'no-cache', 'x-amz-acl': 'public-read'};
 	let options = {};
 
-	return gulp.src(['./example/browser/example.html', './example/browser/example.js', './example/browser/example.css'])
+	return gulp.src(['./example/browser/example.html', './example/browser/example.js', './example/browser/example.css'], { encoding: false })
 		.pipe(rename((path) => {
 			path.dirname = 'alerts-client-js';
 		}))
@@ -143,13 +154,13 @@ gulp.task('upload-documentation-site-to-S3', () => {
 		params: {
 			Bucket: 'docs.barchart.com'
 		},
-		credentials: new AWS.SharedIniFileCredentials({profile: 'default'})
+		credentials: fromIni({profile: 'default'})
 	});
 
-	let headers = {'Cache-Control': 'no-cache'};
+	let headers = {'Cache-Control': 'no-cache', 'x-amz-acl': 'public-read'};
 	let options = {};
 
-	return gulp.src(['./docs/**'])
+	return gulp.src(['./docs/**'], { encoding: false })
 		.pipe(rename((filePath) => {
 			filePath.dirname = path.join('alerts', filePath.dirname);
 		}))
@@ -161,13 +172,11 @@ gulp.task('upload-documentation-site-to-S3', () => {
 gulp.task('deploy-documentation', gulp.series('upload-documentation-site-to-S3'));
 
 gulp.task('execute-browser-tests', () => {
-	return gulp.src('test/SpecRunner.js')
-		.pipe(jasmine({timeout: 60000}));
+	return spawn('yarn', [ 'exec', 'jasmine', 'test/SpecRunner.js' ], { stdio: 'inherit' });
 });
 
 gulp.task('execute-node-tests', () => {
-	return gulp.src(['test/specs/**/*.js'])
-		.pipe(jasmine({timeout: 60000}));
+	return spawn('yarn', [ 'exec', 'jasmine', 'test/specs/**/*.js', 'test/PackageExportsSpec.js' ], { stdio: 'inherit' });
 });
 
 gulp.task('execute-tests', gulp.series(
@@ -179,6 +188,7 @@ gulp.task('execute-tests', gulp.series(
 gulp.task('test', gulp.series('execute-tests'));
 
 gulp.task('release', gulp.series(
+	'ensure-release-branch',
 	'ensure-clean-working-directory',
 	'bump-choice',
 	'bump-version',
@@ -186,21 +196,17 @@ gulp.task('release', gulp.series(
 	'execute-tests',
 	'build-example-bundle',
 	'commit-changes',
-	'push-changes',
 	'create-tag',
 	'deploy-example-page',
 	'deploy-documentation'
 ));
 
 gulp.task('watch', () => {
-	gulp.watch([ './lib/**/*.js', './example/browser/js' ], gulp.series('build-example-bundle'));
+	return gulp.watch([ './lib/**/*.js', './example/browser/js/**/*.js' ], gulp.series('build-example-bundle'));
 });
 
 gulp.task('lint', () => {
-	return gulp.src([ './lib/**/*.js', './test/specs/**/*.js', './example/browser/js/**/*.js', './example/node/**/*.js', './gulpfile.js' ])
-		.pipe(jshint({ esversion: 9 }))
-		.pipe(jshint.reporter('default'))
-		.pipe(jshint.reporter('fail'));
+	return spawn('yarn', [ 'lint' ], { stdio: 'inherit' });
 });
 
 gulp.task('default', gulp.series('lint'));
