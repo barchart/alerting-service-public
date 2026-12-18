@@ -1,15 +1,15 @@
-const process = require('process');
+import process from 'node:process';
 
-const AlertManager = require('./../../lib/AlertManager');
+import AlertManager from '../../lib/AlertManager.js';
 
-const AdapterForHttp = require('./../../lib/adapters/AdapterForHttp'),
-	AdapterForSocketIo = require('./../../lib/adapters/AdapterForSocketIo');
+import AdapterForHttp from '../../lib/adapters/AdapterForHttp.js';
+import AdapterForSocketIo from '../../lib/adapters/AdapterForSocketIo.js';
 
-const JwtProvider = require('./../../lib/security/JwtProvider'),
-	getJwtGenerator = require('./../../lib/security/demo/getJwtGenerator');
+import JwtProvider from '../../lib/security/JwtProvider.js';
+import getJwtGenerator from '../../lib/security/demo/getJwtGenerator.js';
 
-const LoggerFactory = require('./../../lib/logging/LoggerFactory'),
-	CustomLoggingProvider = require('./logging/CustomLoggingProvider');
+import LoggerFactory from '../../lib/logging/LoggerFactory.js';
+import CustomLoggingProvider from './logging/CustomLoggingProvider.js';
 
 //LoggerFactory.configureForConsole();
 //LoggerFactory.configureForSilence();
@@ -106,8 +106,10 @@ const jwtProvider = new JwtProvider(jwtGenerator, 60000);
 
 logger.info(`Example: Connecting to the Barchart Alerting Service`);
 
-alertManager.connect(jwtProvider)
-	.then(() => {
+async function main() {
+	try {
+		await alertManager.connect(jwtProvider);
+
 		logger.info(`Example: Connected to the Barchart Alerting Service`);
 		logger.info(`Example: Retrieving a list of alerts for [ ${user_id}@${alert_system} ]`);
 
@@ -116,16 +118,20 @@ alertManager.connect(jwtProvider)
 		payload.user_id = user_id;
 		payload.alert_system = alert_system;
 
-		return alertManager.retrieveAlerts(payload)
-			.then((alerts) => {
-				logger.info(`Example: Retrieved alerts [ ${alerts.length} ] for [ ${user_id}@${alert_system} ]`);
-			}).catch((e) => {
-				logger.warn(`Example: Failed to retrieve alerts for [ ${user_id}@${alert_system} ]`);
-			});
-	}).catch((e) => {
+		try {
+			const alerts = await alertManager.retrieveAlerts(payload);
+
+			logger.info(`Example: Retrieved alerts [ ${alerts.length} ] for [ ${user_id}@${alert_system} ]`);
+		} catch {
+			logger.warn(`Example: Failed to retrieve alerts for [ ${user_id}@${alert_system} ]`);
+		}
+	} catch {
 		logger.warn(`Example: Failed to connect to the Barchart Alerting Service`);
-	}).then(() => {
+	} finally {
 		logger.info(`Example: Disposing AlertManager`);
 
 		alertManager.dispose();
-	});
+	}
+}
+
+main();

@@ -17,25 +17,24 @@ export const LoginScreen = ({ navigation }) => {
 		dispatch(setUser(userId));
 		dispatch(setSystem(system));
 
-		Promise.all([
+		const [triggers, alerts] = await Promise.all([
 			// eslint-disable-next-line camelcase
 			manager.retrieveTriggers({ user_id: userId, alert_system: system }),
 			// eslint-disable-next-line camelcase
 			manager.retrieveAlerts({ user_id: userId, alert_system: system })
-		]).then((results) => {
-			dispatch(setTriggers(results[0]));
-			dispatch(setAlerts(results[1]));
+		]);
+		dispatch(setTriggers(triggers));
+		dispatch(setAlerts(alerts));
 
-			const pushNotificationProvider = new PushNotificationProvider();
-			
-			pushNotificationProvider.registerDevice(userId, system);
+		const pushNotificationProvider = new PushNotificationProvider();
 
-			setLoading(false);
+		pushNotificationProvider.registerDevice(userId, system);
 
-			navigation.reset({
-				index: 0,
-				routes: [{ name: 'Home' }]
-			});
+		setLoading(false);
+
+		navigation.reset({
+			index: 0,
+			routes: [{ name: 'Home' }]
 		});
 
 		return manager;

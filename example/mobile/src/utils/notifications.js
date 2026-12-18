@@ -49,20 +49,12 @@ const configureNotificationsAndroid = async () => {
 
 const configureNotificationsIos = () => {
 	PushNotification.configure({
-		onRegister: function (tokenData) {
-			const { token } = tokenData;
-			console.debug('Token:', token);
-			if (Platform.OS === 'android') {
-				getInstanceIdAndroid().then((deviceID) => {
-					console.debug('Instance ID:', deviceID);
-				});
-			}
+		onRegister: async function ({ token }) {
+			const pushToken = await getPushToken();
 
-			getPushToken().then((pushToken) => {
-				if (!pushToken) {
-					return savePushToken(token);
-				}
-			});
+			if (!pushToken) {
+				await savePushToken(token);
+			}
 		},
 
 		onNotification: function (notification) {

@@ -8,29 +8,28 @@ import { setAlerts } from '../../redux/actions/alerts';
 const AlertsList = ({ alerts }) => {
 	const dispatch = useDispatch();
 
-	const handleStart = (alert) => {
+	const handleStart = async (alert) => {
 		const manager = getManager();
-		
-		let updateAlertStatus = Promise.resolve();
 
-		if (manager) {
+		if (!manager) {
+			return;
+		}
+
+		try {
 			if (alert.alert_state === 'Triggered' || alert.alert_state === 'Inactive') {
 				// eslint-disable-next-line camelcase
-				updateAlertStatus = manager.enableAlert({ alert_id: `${alert.alert_id}` });
-			}
-			
-			if (alert.alert_state === 'Active') {
+				await manager.enableAlert({ alert_id: `${alert.alert_id}` });
+			} else if (alert.alert_state === 'Active') {
 				// eslint-disable-next-line camelcase
-				manager.disableAlert({ alert_id: `${alert.alert_id}` });
+				await manager.disableAlert({ alert_id: `${alert.alert_id}` });
 			}
-			
-			return updateAlertStatus.then(() => {
-				// eslint-disable-next-line camelcase
-				return manager.retrieveAlerts({ user_id: alert.user_id, alert_system: alert.alert_system })
-					.then((alerts) => {
-						dispatch(setAlerts(alerts));
-					});
-			}).catch(() => {});
+
+			// eslint-disable-next-line camelcase
+			const updated = await manager.retrieveAlerts({ user_id: alert.user_id, alert_system: alert.alert_system });
+
+			dispatch(setAlerts(updated));
+		} catch {
+			console.warn('Unable to update alert status.');
 		}
 	};
 

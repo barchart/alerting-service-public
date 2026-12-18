@@ -1,15 +1,15 @@
-const process = require('process');
+import process from 'node:process';
 
-const AlertManager = require('./../../lib/AlertManager');
+import AlertManager from '../../lib/AlertManager.js';
 
-const AdapterForHttp = require('./../../lib/adapters/AdapterForHttp'),
-	AdapterForSocketIo = require('./../../lib/adapters/AdapterForSocketIo');
+import AdapterForHttp from '../../lib/adapters/AdapterForHttp.js';
+import AdapterForSocketIo from '../../lib/adapters/AdapterForSocketIo.js';
 
-const JwtProvider = require('./../../lib/security/JwtProvider'),
-	getJwtGenerator = require('./../../lib/security/demo/getJwtGenerator');
+import JwtProvider from '../../lib/security/JwtProvider.js';
+import getJwtGenerator from '../../lib/security/demo/getJwtGenerator.js';
 
-const LoggerFactory = require('./../../lib/logging/LoggerFactory'),
-	CustomLoggingProvider = require('./logging/CustomLoggingProvider');
+import LoggerFactory from '../../lib/logging/LoggerFactory.js';
+import CustomLoggingProvider from './logging/CustomLoggingProvider.js';
 
 LoggerFactory.configure(new CustomLoggingProvider());
 
@@ -103,8 +103,10 @@ const jwtProvider = new JwtProvider(jwtGenerator, 60000, 'demo');
 
 logger.info(`Example: Connecting to the Barchart Alerting Service`);
 
-alertManager.connect(jwtProvider)
-	.then(() => {
+async function main() {
+	try {
+		await alertManager.connect(jwtProvider);
+
 		logger.info(`Example: Connected to the Barchart Alerting Service`);
 		logger.info(`Example: Creating new alert for [ ${user_id}@${alert_system} ]`);
 
@@ -128,17 +130,21 @@ alertManager.connect(jwtProvider)
 			]
 		};
 
-		return alertManager.createAlert(alert)
-			.then((created) => {
-				logger.info(`Example: Created new alert for [ ${user_id}@${alert_system} ] with ID [ ${created.alert_id} ]`);
-			}).catch((e) => {
-				logger.error(`Example: Failed to create new alert for [ ${user_id}@${alert_system} ]`);
-				logger.error(e);
-			});
-	}).catch((e) => {
+		try {
+			const created = await alertManager.createAlert(alert);
+
+			logger.info(`Example: Created new alert for [ ${user_id}@${alert_system} ] with ID [ ${created.alert_id} ]`);
+		} catch (e) {
+			logger.error(`Example: Failed to create new alert for [ ${user_id}@${alert_system} ]`);
+			logger.error(e);
+		}
+	} catch {
 		logger.warn(`Example: Failed to connect to the Barchart Alerting Service`);
-	}).then(() => {
+	} finally {
 		logger.info(`Example: Disposing AlertManager`);
 
 		alertManager.dispose();
-	});
+	}
+}
+
+main();

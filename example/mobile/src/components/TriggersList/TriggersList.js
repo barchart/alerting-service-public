@@ -10,19 +10,18 @@ const TriggersList = ({ triggers }) => {
 	const system = useSelector((state) => state.alerts.system);
 	const dispatch = useDispatch();
 
-	const updateTrigger = (userID, system, alertId, triggerDate, status) => {
+	const updateTrigger = async (userID, system, alertId, triggerDate, status) => {
 		const manager = getManager();
 
 		const triggerStatus = status === 'Read' ? 'Unread' : 'Read';
 
 		if (manager) {
 			// eslint-disable-next-line camelcase
-			manager.updateTrigger({ alert_id: alertId, trigger_date: triggerDate, trigger_status: triggerStatus }).then(() => {
-				// eslint-disable-next-line camelcase
-				manager.retrieveTriggers({ user_id: userID, alert_system: system }).then((triggers) => {
-					dispatch(setTriggers(triggers));
-				});
-			});
+			await manager.updateTrigger({ alert_id: alertId, trigger_date: triggerDate, trigger_status: triggerStatus });
+			// eslint-disable-next-line camelcase
+			const updated = await manager.retrieveTriggers({ user_id: userID, alert_system: system });
+
+			dispatch(setTriggers(updated));
 		}
 	};
 

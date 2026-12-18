@@ -1,15 +1,15 @@
-const process = require('process');
+import process from 'node:process';
 
-const AlertManager = require('./../../lib/AlertManager');
+import AlertManager from '../../lib/AlertManager.js';
 
-const AdapterForHttp = require('./../../lib/adapters/AdapterForHttp'),
-    AdapterForSocketIo = require('./../../lib/adapters/AdapterForSocketIo');
+import AdapterForHttp from '../../lib/adapters/AdapterForHttp.js';
+import AdapterForSocketIo from '../../lib/adapters/AdapterForSocketIo.js';
 
-const JwtProvider = require('./../../lib/security/JwtProvider'),
-    getJwtGenerator = require('./../../lib/security/demo/getJwtGenerator');
+import JwtProvider from '../../lib/security/JwtProvider.js';
+import getJwtGenerator from '../../lib/security/demo/getJwtGenerator.js';
 
-const LoggerFactory = require('./../../lib/logging/LoggerFactory'),
-    CustomLoggingProvider = require('./logging/CustomLoggingProvider');
+import LoggerFactory from '../../lib/logging/LoggerFactory.js';
+import CustomLoggingProvider from './logging/CustomLoggingProvider.js';
 
 LoggerFactory.configure(new CustomLoggingProvider());
 
@@ -103,33 +103,34 @@ const jwtProvider = new JwtProvider(jwtGenerator, 60000, 'dev');
 
 logger.info(`Example: Connecting to the Barchart Alerting Service`);
 
-alertManager.connect(jwtProvider)
-    .then(() => {
+async function main() {
+    try {
+        await alertManager.connect(jwtProvider);
+
         logger.info(`Example: Connected to the Barchart Alerting Service`);
 
-        return Promise.resolve({})
-            .then((context) => {
-                logger.info(`Example: Deleting existing template`);
+        logger.info(`Example: Deleting existing template`);
 
-                const payload = { template_id: "0a7170a3-18b8-41dd-a386-887dd0ea8c95" };
+        const payload = { template_id: "0a7170a3-18b8-41dd-a386-887dd0ea8c95" };
 
-                return alertManager.deleteTemplate(payload)
-                    .then((response) => {
-                        logger.info(`Example: Deleted existing template`);
-                        logger.info(JSON.stringify(response, null, 2));
+        try {
+            const response = await alertManager.deleteTemplate(payload);
 
-                        return context;
-                    }).catch((e) => {
-                        logger.warn(`Example: Failed to delete template`);
-                        logger.error(e);
+            logger.info(`Example: Deleted existing template`);
+            logger.info(JSON.stringify(response, null, 2));
+        } catch (e) {
+            logger.warn(`Example: Failed to delete template`);
+            logger.error(e);
 
-                        throw e;
-                    });
-            });
-    }).catch((e) => {
+            throw e;
+        }
+    } catch {
         logger.warn(`Example: Failed to connect to the Barchart Alerting Service`);
-    }).then(() => {
+    } finally {
         logger.info(`Example: Disposing AlertManager`);
 
         alertManager.dispose();
-    });
+    }
+}
+
+main();

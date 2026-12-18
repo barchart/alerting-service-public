@@ -17,16 +17,16 @@ export const HomeScreen = ({ navigation }) => {
 
 	const manager = getManager();
 
-	const handleSubscribeTriggers = useCallback(() => {
-		manager.retrieveTriggers({ user_id: `${userID}`, alert_system: system }).then((triggers) => {
-			dispatch(setTriggers(triggers));
-		});
+	const handleSubscribeTriggers = useCallback(async () => {
+		const updated = await manager.retrieveTriggers({ user_id: `${userID}`, alert_system: system });
+
+		dispatch(setTriggers(updated));
 	}, [userID, system, manager, dispatch]);
 
-	const handleSubscribeAlerts = useCallback(() => {
-		manager.retrieveAlerts({ user_id: `${userID}`, alert_system: system }).then((alerts) => {
-			dispatch(setAlerts(alerts));
-		});
+	const handleSubscribeAlerts = useCallback(async () => {
+		const updated = await manager.retrieveAlerts({ user_id: `${userID}`, alert_system: system });
+
+		dispatch(setAlerts(updated));
 	}, [userID, system, manager, dispatch]);
 
 	useEffect(() => {

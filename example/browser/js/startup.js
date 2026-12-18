@@ -1,20 +1,17 @@
-/* jshint node: true */
 /* globals document, ko, toastr, _, $ */
 
-"use strict";
+import AlertManager from '../../../lib/AlertManager.js';
 
-const AlertManager = require('./../../../lib/AlertManager');
+import AdapterForHttp from '../../../lib/adapters/AdapterForHttp.js';
+import AdapterForSocketIo from '../../../lib/adapters/AdapterForSocketIo.js';
 
-const AdapterForHttp = require('./../../../lib/adapters/AdapterForHttp'),
-	AdapterForSocketIo = require('./../../../lib/adapters/AdapterForSocketIo');
+import JwtProvider from '../../../lib/security/JwtProvider.js';
+import getJwtGenerator from '../../../lib/security/demo/getJwtGenerator.js';
 
-const JwtProvider = require('./../../../lib/security/JwtProvider'),
-	getJwtGenerator = require('./../../../lib/security/demo/getJwtGenerator');
+import * as timezone from '@barchart/common-js/lang/timezone.js';
 
-const timezone = require('@barchart/common-js/lang/timezone');
-
-const ComparatorBuilder = require('@barchart/common-js/collections/sorting/ComparatorBuilder'),
-	comparators = require('@barchart/common-js/collections/sorting/comparators');
+import ComparatorBuilder from '@barchart/common-js/collections/sorting/ComparatorBuilder.js';
+import * as comparators from '@barchart/common-js/collections/sorting/comparators.js';
 
 let alertManager;
 
@@ -220,13 +217,12 @@ function PageModel(host, system, userId) {
 		that.activeTemplate('trigger-history-template');
 	};
 
-	that.deleteAlert = function(alertDisplayModel) {
+	that.deleteAlert = async function(alertDisplayModel) {
 		alertDisplayModel.processing(true);
 
-		alertManager.deleteAlert(alertDisplayModel.alert())
-			.then(function() {
-				that.alerts.remove(alertDisplayModel);
-			});
+		await alertManager.deleteAlert(alertDisplayModel.alert());
+
+		that.alerts.remove(alertDisplayModel);
 	};
 	that.enableAlerts = function() {
 		alertManager.enableAlerts({ alert_system: currentSystem , user_id: currentUserId });
@@ -362,7 +358,7 @@ function AlertTriggerModel(trigger) {
 		that.news.isExist = true;
 	}
 
-	that.toggle = function() {
+	that.toggle = async function() {
 		that.loading(true);
 
 		const payload = { };
@@ -371,10 +367,9 @@ function AlertTriggerModel(trigger) {
 		payload.trigger_date = that.date().getTime().toString();
 		payload.trigger_status = getOppositeStatus(that.trigger().trigger_status);
 
-		return alertManager.updateTrigger(payload)
-			.then(() => {
-				that.loading(false);
-			});
+		await alertManager.updateTrigger(payload);
+
+		that.loading(false);
 	};
 
 	function getOppositeStatus(status) {
@@ -451,11 +446,10 @@ function AlertDisplayModel(alert) {
 	that.pause = function() {
 		alertManager.disableAlert(that.alert());
 	};
-	that.refresh = function() {
-		alertManager.retrieveAlert(that.alert())
-			.then(function(refreshedAlert) {
-				that.alert(refreshedAlert);
-			});
+	that.refresh = async function() {
+		const refreshedAlert = await alertManager.retrieveAlert(that.alert());
+
+		that.alert(refreshedAlert);
 	};
 }
 function AlertEntryModel(alert) {
@@ -498,7 +492,7 @@ function AlertEntryModel(alert) {
 		that.processing(false);
 		that.error(null);
 	};
-	that.createAlert = function() {
+	that.createAlert = async function() {
 		that.processing(true);
 		that.error(null);
 
@@ -630,65 +624,28 @@ function AlertEntryModel(alert) {
 			alert.alert_behavior = alertBehavior;
 		}
 
-		const executeValidationPromise = function () {
-			return _.reduce(
-				_.map(_.filter(that.conditions(), function (condition) {
-					const property = condition.property();
+		try {
+			const symbolConditions = that.conditions().filter((condition) => condition.property().target.type === 'symbol');
 
-					return property.target.type === 'symbol';
-				}), function (condition) {
-					return alertManager.checkSymbol(condition.targetIdentifier(), currentSystem)
-						.then((translatedSymbol) => {
-							const userSymbol = condition.targetIdentifier();
+			await Promise.all(symbolConditions.map(async (condition) => {
+				const translatedSymbol = await alertManager.checkSymbol(condition.targetIdentifier(), currentSystem);
+				const userSymbol = condition.targetIdentifier();
 
-							if (userSymbol !== translatedSymbol) {
-								_.forEach(alert.conditions, function (condition) {
-									if (condition.property.target.identifier === userSymbol) {
-										condition.property.target.identifier = translatedSymbol;
-									}
-								});
-							}
+				if (userSymbol !== translatedSymbol) {
+					alert.conditions.forEach((candidate) => {
+						if (candidate.property.target.identifier === userSymbol) {
+							candidate.property.target.identifier = translatedSymbol;
+						}
+					});
+				}
+			}));
 
-							return true;
-						});
-				}), function (aggregatePromise, symbolPromise) {
-					let returnRef;
-
-					if (aggregatePromise) {
-						returnRef = aggregatePromise.then(function () {
-							return symbolPromise;
-						});
-					} else {
-						returnRef = symbolPromise;
-					}
-
-					return returnRef;
-				}, null
-			);
-		};
-
-		const executeCreatePromise = function () {
-			return alertManager.createAlert(alert)
-				.then(function (created) {
-					that.alert(created);
-				});
-		};
-
-		let promise = executeValidationPromise();
-
-		if (promise === null) {
-			promise = executeCreatePromise();
-		} else {
-			promise = promise.then(function() {
-				return executeCreatePromise();
-			});
-		}
-
-		promise.catch(function(e) {
+			that.alert(await alertManager.createAlert(alert));
+		} catch (e) {
 			that.error(e);
-		}).then(function() {
+		} finally {
 			that.processing(false);
-		});
+		}
 	};
 
 	that.selectAlertType = function(alertType) {
@@ -1139,79 +1096,68 @@ function AlertPublisherTypeDefaultsModel(publisherTypeDefaults) {
 		return new AlertPublisherTypeDefaultModel(publisherTypeDefault, that.ready);
 	}));
 
-	that.savePreferences = function() {
-		let defaultPublisherTypes = that.publisherTypeDefaults();
-		let publishersToSave = defaultPublisherTypes.length;
+	that.savePreferences = async function() {
+		const defaultPublisherTypes = that.publisherTypeDefaults();
 
-		const checkComplete = function () {
-			publishersToSave = publishersToSave - 1;
+		if (defaultPublisherTypes.length === 0) {
+			return;
+		}
 
-			if (publishersToSave === 0) {
-				alertManager.getPublisherTypeDefaults({user_id: currentUserId, alert_system: currentSystem})
-					.then(function (saved) {
+		that.processing(true);
 
-						_.forEach(saved, function (s) {
-							_.forEach(that.publisherTypeDefaults(), function (m) {
-								if (s.publisher_type_id === m.publisherTypeId()) {
-									m.update(s);
-								}
-							});
-						});
-
-						that.processing(false);
-					});
-			}
-		};
-
-		if (publishersToSave.length !== 0) {
-			that.processing(true);
-
-			_.forEach(defaultPublisherTypes, function(defaultPublisherType) {
-				if (_.isString(defaultPublisherType.defaultRecipient())) {
-					const activeAlertTypes = [];
-
-					if (defaultPublisherType.priceActive()) {
-						activeAlertTypes.push('price');
-					}
-
-					if (defaultPublisherType.newsActive()) {
-						activeAlertTypes.push('news');
-					}
-
-					if (defaultPublisherType.calendarActive()) {
-						activeAlertTypes.push('calendar');
-					}
-
-					if (defaultPublisherType.matchActive()) {
-						activeAlertTypes.push('match');
-					}
-
-					const ptd = {
-						publisher_type_id: defaultPublisherType.publisherTypeId(),
-						alert_system: currentSystem,
-						user_id: currentUserId,
-						default_recipient: defaultPublisherType.defaultRecipient(),
-						allow_window_timezone: defaultPublisherType.allowTimezone() || null,
-						allow_window_start: defaultPublisherType.allowStartTime() || null,
-						allow_window_end: defaultPublisherType.allowEndTime() || null,
-						active_alert_types: activeAlertTypes
-					};
-
-					let actionPromise;
-
-					if (ptd.default_recipient) {
-						actionPromise = alertManager.assignPublisherTypeDefault(ptd);
-					} else {
-						actionPromise = alertManager.deletePublisherTypeDefault(ptd);
-					}
-
-					actionPromise.then(function(savedPublisherTypeDefault) {
-						checkComplete();
-					});
-				} else {
-					checkComplete();
+		try {
+			await Promise.all(defaultPublisherTypes.map(async (defaultPublisherType) => {
+				if (!_.isString(defaultPublisherType.defaultRecipient())) {
+					return;
 				}
+
+				const activeAlertTypes = [];
+
+				if (defaultPublisherType.priceActive()) {
+					activeAlertTypes.push('price');
+				}
+
+				if (defaultPublisherType.newsActive()) {
+					activeAlertTypes.push('news');
+				}
+
+				if (defaultPublisherType.calendarActive()) {
+					activeAlertTypes.push('calendar');
+				}
+
+				if (defaultPublisherType.matchActive()) {
+					activeAlertTypes.push('match');
+				}
+
+				const ptd = {
+					publisher_type_id: defaultPublisherType.publisherTypeId(),
+					alert_system: currentSystem,
+					user_id: currentUserId,
+					default_recipient: defaultPublisherType.defaultRecipient(),
+					allow_window_timezone: defaultPublisherType.allowTimezone() || null,
+					allow_window_start: defaultPublisherType.allowStartTime() || null,
+					allow_window_end: defaultPublisherType.allowEndTime() || null,
+					active_alert_types: activeAlertTypes
+				};
+
+				if (ptd.default_recipient) {
+					await alertManager.assignPublisherTypeDefault(ptd);
+				} else {
+					await alertManager.deletePublisherTypeDefault(ptd);
+				}
+			}));
+
+			const saved = await alertManager.getPublisherTypeDefaults({user_id: currentUserId, alert_system: currentSystem});
+
+			_.forEach(saved, function (s) {
+				_.forEach(that.publisherTypeDefaults(), function (m) {
+					if (s.publisher_type_id === m.publisherTypeId()) {
+						m.update(s);
+					}
+				});
 			});
+		} finally {
+			that.processing(false);
 		}
 	};
 }
@@ -1265,15 +1211,16 @@ function MarketDataConfigurationModel(mdc) {
 	that.systemId = ko.observable(currentSystem);
 	that.marketDataId = ko.observable(null);
 
-	that.savePreferences = function() {
+	that.savePreferences = async function() {
 		that.processing(true);
 
-		alertManager.assignMarketDataConfiguration({ user_id: currentUserId, alert_system: currentSystem, market_data_id: that.marketDataId() })
-			.then(function(mdc) {
-				marketDataConfiguration(mdc);
+		try {
+			const configuration = await alertManager.assignMarketDataConfiguration({ user_id: currentUserId, alert_system: currentSystem, market_data_id: that.marketDataId() });
 
-				that.processing(false);
-			});
+			marketDataConfiguration(configuration);
+		} finally {
+			that.processing(false);
+		}
 	};
 
 	if (mdc && mdc.market_data_id) {
@@ -1281,217 +1228,171 @@ function MarketDataConfigurationModel(mdc) {
 	}
 }
 
-var reset = function(host, system, userId, mode) {
+const reset = async function(host, system, userId, mode) {
 	ko.cleanNode($('body')[0]);
 
-	return Promise.resolve()
-		.then(() => {
-			let port;
-			let secure;
+	let port;
+	let secure;
 
-			if (host && host === 'localhost') {
-				port = 3010;
-				secure = false;
-			} else {
-				port = 443;
-				secure = true;
-			}
+	if (host && host === 'localhost') {
+		port = 3010;
+		secure = false;
+	} else {
+		port = 443;
+		secure = true;
+	}
 
-			let adapterClazz;
+	let adapterClazz;
 
-			if (mode === 'socket.io') {
-				adapterClazz = AdapterForSocketIo;
-			} else {
-				adapterClazz = AdapterForHttp;
-			}
+	if (mode === 'socket.io') {
+		adapterClazz = AdapterForSocketIo;
+	} else {
+		adapterClazz = AdapterForHttp;
+	}
 
-			if (host) {
-				alertManager = new AlertManager(host, port, secure, adapterClazz);
-			} else {
-				alertManager = null;
-			}
-		}).then(() => {
-			const pageModel = new PageModel(host, system, userId);
+	if (host) {
+		alertManager = new AlertManager(host, port, secure, adapterClazz);
+	} else {
+		alertManager = null;
+	}
 
-			if (mode) {
-				pageModel.mode(mode);
-			}
+	const pageModel = new PageModel(host, system, userId);
 
-			let initializePromise;
+	if (mode) {
+		pageModel.mode(mode);
+	}
 
-			if (alertManager) {
-				pageModel.connecting(true);
+	if (alertManager) {
+		pageModel.connecting(true);
 
-				let environment;
+		let environment;
 
-				const regex = /tgam/i;
+		const regex = /tgam/i;
 
-				if (regex.test(host)) {
-					environment = 'tgam_stage';
-				} else if (host === 'localhost') {
-					environment = 'dev';
-				} else {
-					environment = 'demo';
-				}
+		if (regex.test(host)) {
+			environment = 'tgam_stage';
+		} else if (host === 'localhost') {
+			environment = 'dev';
+		} else {
+			environment = 'demo';
+		}
 
-				const jwtGenerator = getJwtGenerator(userId, system, environment);
-				const jwtProvider = new JwtProvider(jwtGenerator, 60000);
+		const jwtGenerator = getJwtGenerator(userId, system, environment);
+		const jwtProvider = new JwtProvider(jwtGenerator, 60000);
+		const query = { user_id: userId, alert_system: system };
 
-				alertManager.subscribeConnectionStatus(function(status) {
-					console.log('Connection status changed to [', status, ']');
-				});
-
-				initializePromise = alertManager.connect(jwtProvider)
-					.then(function() {
-						if (!(system === 'barchart.com' || system === 'grains.com' || system === 'webstation.barchart.com' || system === 'gos.agricharts.com' || system === 'gbemembers.com' || system === 'cmdtymarketplace.com' || system === 'theglobeandmail.com')) {
-							throw 'Invalid system, please re-enter...';
-						}
-
-						if (!userId) {
-							throw 'Invalid user, please re-enter...';
-						}
-
-						const startupPromises = [];
-
-						alertManager.subscribeAlerts({ user_id: userId, alert_system: system },
-							function(changedAlert) {
-								pageModel.handleAlertChange(changedAlert);
-							},
-							function(deletedAlert) {
-								pageModel.handleAlertDelete(deletedAlert);
-							},
-							function(createdAlert) {
-								pageModel.handleAlertCreate(createdAlert);
-							},
-							function(triggeredAlert) {
-								pageModel.handleAlertTrigger(triggeredAlert);
-							}
-						);
-
-						alertManager.subscribeTemplates({ user_id: userId, alert_system: system },
-							function(changedTemplate) {
-								pageModel.handleTemplateChange(changedTemplate);
-							},
-							function(deletedTemplate) {
-								pageModel.handleTemplateDelete(deletedTemplate);
-							},
-							function(createdTemplate) {
-								pageModel.handleTemplateCreate(createdTemplate);
-							}
-						);
-
-						alertManager.subscribeTriggers({ user_id: userId, alert_system: system, trigger_date: getDateBackwards(7).getTime() },
-							function(changedTriggers) {
-								pageModel.handleTriggersChange(changedTriggers);
-							},
-							function(deletedTriggers) {
-								pageModel.handleTriggersDelete(deletedTriggers);
-							},
-							function(createdTriggers) {
-								pageModel.handleTriggersCreate(createdTriggers);
-							}
-						);
-
-						startupPromises.push(
-							alertManager.getUser()
-								.then(function(data) {
-									if (data.user_id && data.alert_system) {
-										pageModel.authenticatedUser(`${data.user_id}@${data.alert_system}`);
-									}
-								})
-						);
-
-						startupPromises.push(
-							alertManager.getServerVersion()
-								.then(function(data) {
-									pageModel.version({ api: data.semver, sdk: AlertManager.version });
-								})
-						);
-
-						startupPromises.push(
-							alertManager.getTargets()
-								.then(function(t) {
-									targets(t);
-								})
-						);
-
-						startupPromises.push(
-							alertManager.getProperties()
-								.then(function(p) {
-									properties(p);
-								})
-						);
-
-						startupPromises.push(
-							alertManager.getOperators()
-								.then(function(o) {
-									o.forEach((item) => {
-										item.display.compound = item.display.short;
-
-										if (item.operator_type === 'binary') {
-											if (item.operand_literal) {
-												item.display.compound = item.display.compound + ' [ value ]';
-											} else {
-												item.display.compound = item.display.compound + ' [ field ]';
-											}
-										}
-									});
-
-									operators(o);
-								})
-						);
-
-						startupPromises.push(
-							alertManager.getModifiers()
-								.then(function(m) {
-									modifiers(m);
-								})
-						);
-
-						startupPromises.push(
-							alertManager.getPublisherTypeDefaults({ user_id: userId, alert_system: system })
-								.then(function(pt) {
-									publisherTypes(pt);
-								})
-						);
-
-						startupPromises.push(
-							alertManager.getMarketDataConfiguration({ user_id: userId, alert_system: system })
-								.then(function(mdc) {
-									marketDataConfiguration(mdc);
-								})
-						);
-
-						return Promise.all(startupPromises)
-							.then(() => {
-								pageModel.connected(true);
-								pageModel.changeToGrid();
-							});
-					}).catch((e) => {
-						console.log(e);
-
-						alertManager.dispose();
-						alertManager = null;
-
-						pageModel.connected(false);
-						pageModel.activeTemplate('alert-disconnected');
-
-						if (typeof e === 'string') {
-							pageModel.message(e);
-						} else {
-							pageModel.message('Unable to connect. Try again...');
-						}
-					}).then(() => {
-						pageModel.connecting(false);
-					});
-			} else {
-				initializePromise = Promise.resolve();
-			}
-
-			return initializePromise.then(() => {
-				ko.applyBindings(pageModel, $('body')[0]);
-			});
+		alertManager.subscribeConnectionStatus(function(status) {
+			console.log('Connection status changed to [', status, ']');
 		});
+
+		try {
+			await alertManager.connect(jwtProvider);
+
+			if (!(system === 'barchart.com' || system === 'grains.com' || system === 'webstation.barchart.com' || system === 'gos.agricharts.com' || system === 'gbemembers.com' || system === 'cmdtymarketplace.com' || system === 'theglobeandmail.com')) {
+				throw 'Invalid system, please re-enter...';
+			}
+
+			if (!userId) {
+				throw 'Invalid user, please re-enter...';
+			}
+
+			alertManager.subscribeAlerts({ user_id: userId, alert_system: system },
+				function(changedAlert) {
+					pageModel.handleAlertChange(changedAlert);
+				},
+				function(deletedAlert) {
+					pageModel.handleAlertDelete(deletedAlert);
+				},
+				function(createdAlert) {
+					pageModel.handleAlertCreate(createdAlert);
+				},
+				function(triggeredAlert) {
+					pageModel.handleAlertTrigger(triggeredAlert);
+				}
+			);
+
+			alertManager.subscribeTemplates({ user_id: userId, alert_system: system },
+				function(changedTemplate) {
+					pageModel.handleTemplateChange(changedTemplate);
+				},
+				function(deletedTemplate) {
+					pageModel.handleTemplateDelete(deletedTemplate);
+				},
+				function(createdTemplate) {
+					pageModel.handleTemplateCreate(createdTemplate);
+				}
+			);
+
+			alertManager.subscribeTriggers({ user_id: userId, alert_system: system, trigger_date: getDateBackwards(7).getTime() },
+				function(changedTriggers) {
+					pageModel.handleTriggersChange(changedTriggers);
+				},
+				function(deletedTriggers) {
+					pageModel.handleTriggersDelete(deletedTriggers);
+				},
+				function(createdTriggers) {
+					pageModel.handleTriggersCreate(createdTriggers);
+				}
+			);
+
+			const [ user, version, availableTargets, availableProperties, availableOperators, availableModifiers, defaults, configuration ] = await Promise.all([
+				alertManager.getUser(),
+				alertManager.getServerVersion(),
+				alertManager.getTargets(),
+				alertManager.getProperties(),
+				alertManager.getOperators(),
+				alertManager.getModifiers(),
+				alertManager.getPublisherTypeDefaults(query),
+				alertManager.getMarketDataConfiguration(query)
+			]);
+
+			if (user.user_id && user.alert_system) {
+				pageModel.authenticatedUser(`${user.user_id}@${user.alert_system}`);
+			}
+
+			pageModel.version({ api: version.semver, sdk: AlertManager.version });
+			targets(availableTargets);
+			properties(availableProperties);
+
+			availableOperators.forEach((item) => {
+				item.display.compound = item.display.short;
+
+				if (item.operator_type === 'binary') {
+					if (item.operand_literal) {
+						item.display.compound = item.display.compound + ' [ value ]';
+					} else {
+						item.display.compound = item.display.compound + ' [ field ]';
+					}
+				}
+			});
+
+			operators(availableOperators);
+			modifiers(availableModifiers);
+			publisherTypes(defaults);
+			marketDataConfiguration(configuration);
+
+			pageModel.connected(true);
+			pageModel.changeToGrid();
+		} catch (e) {
+			console.log(e);
+
+			alertManager.dispose();
+			alertManager = null;
+
+			pageModel.connected(false);
+			pageModel.activeTemplate('alert-disconnected');
+
+			if (typeof e === 'string') {
+				pageModel.message(e);
+			} else {
+				pageModel.message('Unable to connect. Try again...');
+			}
+		} finally {
+			pageModel.connecting(false);
+		}
+	}
+
+	ko.applyBindings(pageModel, $('body')[0]);
 };
 
 var triggersOrderOptions = {

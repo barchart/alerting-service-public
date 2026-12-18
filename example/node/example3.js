@@ -1,17 +1,16 @@
-const process = require('process');
+import process from 'node:process';
+import { setTimeout as wait } from 'node:timers/promises';
 
-const promise = require('@barchart/common-js/lang/promise');
+import AlertManager from '../../lib/AlertManager.js';
 
-const AlertManager = require('./../../lib/AlertManager');
+import AdapterForHttp from '../../lib/adapters/AdapterForHttp.js';
+import AdapterForSocketIo from '../../lib/adapters/AdapterForSocketIo.js';
 
-const AdapterForHttp = require('./../../lib/adapters/AdapterForHttp'),
-    AdapterForSocketIo = require('./../../lib/adapters/AdapterForSocketIo');
+import JwtProvider from '../../lib/security/JwtProvider.js';
+import getJwtGenerator from '../../lib/security/demo/getJwtGenerator.js';
 
-const JwtProvider = require('./../../lib/security/JwtProvider'),
-    getJwtGenerator = require('./../../lib/security/demo/getJwtGenerator');
-
-const LoggerFactory = require('./../../lib/logging/LoggerFactory'),
-    CustomLoggingProvider = require('./logging/CustomLoggingProvider');
+import LoggerFactory from '../../lib/logging/LoggerFactory.js';
+import CustomLoggingProvider from './logging/CustomLoggingProvider.js';
 
 LoggerFactory.configure(new CustomLoggingProvider());
 
@@ -107,174 +106,101 @@ const jwtProvider = new JwtProvider(jwtGenerator, 60000, 'dev');
 
 logger.info(`Example: Connecting to the Barchart Alerting Service`);
 
-alertManager.connect(jwtProvider)
-    .then(() => {
+async function main() {
+    try {
+        await alertManager.connect(jwtProvider);
+
         logger.info(`Example: Connected to the Barchart Alerting Service`);
+        logger.info(`Example: Retrieving a list of templates for [ ${user_id}@${alert_system} ]`);
 
-        return Promise.resolve({ })
-            .then((context) => {
-                logger.info(`Example: Retrieving a list of templates for [ ${user_id}@${alert_system} ]`);
+        const query = { user_id, alert_system };
+        const templates = await perform(() => alertManager.retrieveTemplates(query), 'retrieve templates');
 
-                const payload = { };
+        logger.info(`Example: Retrieved templates [ ${templates.length} ] for [ ${user_id}@${alert_system} ]`);
+        logger.info(`Example: Creating new template for [ ${user_id}@${alert_system} ]`);
 
-                payload.user_id = user_id;
-                payload.alert_system = alert_system;
-
-                return alertManager.retrieveTemplates(payload)
-                    .then((templates) => {
-                        logger.info(`Example: Retrieved templates [ ${templates.length} ] for [ ${user_id}@${alert_system} ]`);
-
-                        context.templates = templates;
-
-                        return context;
-                    }).catch((e) => {
-                        logger.warn(`Example: Failed to retrieve templates for [ ${user_id}@${alert_system} ]`);
-                        logger.error(e);
-
-                        throw e;
-                    });
-            }).then((context) => {
-                logger.info(`Example: Creating new template for [ ${user_id}@${alert_system} ]`);
-
-                const template = { };
-
-                template.user_id = user_id;
-                template.alert_system = alert_system;
-                template.name = 'Temporary template';
-
-                template.conditions = [
-                    {
-                        property: {
-                            property_id: 1
-                        },
-                        operator: {
-                            operand: '100',
-                            operand_display: '100',
-                            operand_format: '100.00',
-                            operator_id: 2
-                        }
+        const template = {
+            user_id,
+            alert_system,
+            name: 'Temporary template',
+            conditions: [
+                {
+                    property: {
+                        property_id: 1
+                    },
+                    operator: {
+                        operand: '100',
+                        operand_display: '100',
+                        operand_format: '100.00',
+                        operator_id: 2
                     }
-                ];
+                }
+            ]
+        };
+        const createdTemplate = await perform(() => alertManager.createTemplate(template), 'create template');
 
-                return alertManager.createTemplate(template)
-                    .then((template) => {
-                        logger.info(`Example: Created template for [ ${user_id}@${alert_system} ]`);
-                        logger.info(JSON.stringify(template, null, 2));
+        logger.info(`Example: Created template for [ ${user_id}@${alert_system} ]`);
+        logger.info(JSON.stringify(createdTemplate, null, 2));
 
-                        context.template = template;
+        await wait(THRESHOLD);
 
-                        return context;
-                    }).catch((e) => {
-                        logger.warn(`Example: Failed to create template for [ ${user_id}@${alert_system} ]`);
-                        logger.error(e);
+        logger.info(`Example: Updating an existing template for [ ${user_id}@${alert_system} ]`);
 
-                        throw e;
-                    });
-            }).then((context) => {
-                return wait(THRESHOLD).then(() => {
-                    return context;
-                });
-            }).then((context) => {
-                logger.info(`Example: Updating an existing template for [ ${user_id}@${alert_system} ]`);
+        const update = {
+            template_id: createdTemplate.template_id,
+            name: 'New Name',
+            description: 'New Description',
+            use_as_default: true,
+            sort_order: 999
+        };
+        const updatedTemplate = await perform(() => alertManager.updateTemplate(update), 'update template');
 
-                const update = { };
+        logger.info(`Example: Updated template for [ ${user_id}@${alert_system} ]`);
+        logger.info(JSON.stringify(updatedTemplate, null, 2));
 
-                update.template_id = context.template.template_id;
-                update.name = 'New Name';
-                update.description = 'New Description';
-                update.use_as_default = true;
-                update.sort_order = 999;
+        await wait(THRESHOLD);
 
-                return alertManager.updateTemplate(update)
-                    .then((template) => {
-                        logger.info(`Example: Updated template for [ ${user_id}@${alert_system} ]`);
-                        logger.info(JSON.stringify(template, null, 2));
+        logger.info(`Example: Creating new alert from template for [ ${user_id}@${alert_system} ]`);
 
-                        context.template = template;
+        const alert = AlertManager.createAlertFromTemplate(updatedTemplate, 'AAPL');
+        const createdAlert = await perform(() => alertManager.createAlert(alert), 'create an alert from template');
 
-                        return context;
-                    }).catch((e) => {
-                        logger.warn(`Example: Failed to update template for [ ${user_id}@${alert_system} ]`);
-                        logger.error(e);
+        logger.info(`Example: Created alert from template for [ ${user_id}@${alert_system} ]`);
+        logger.info(JSON.stringify(createdAlert, null, 2));
 
-                        throw e;
-                    });
-            }).then((context) => {
-                return wait(THRESHOLD).then(() => {
-                    return context;
-                });
-            }).then((context) => {
-                logger.info(`Example: Creating new alert from template for [ ${user_id}@${alert_system} ]`);
+        await wait(THRESHOLD);
 
-                const alert = AlertManager.createAlertFromTemplate(context.template, 'AAPL');
+        logger.info(`Example: Deleting an alert for [ ${user_id}@${alert_system} ]`);
 
-                return alertManager.createAlert(alert)
-                    .then((createdAlert) => {
-                        logger.info(`Example: Created alert from template for [ ${user_id}@${alert_system} ]`);
-                        logger.info(JSON.stringify(createdAlert, null, 2));
+        const deletedAlert = await perform(() => alertManager.deleteAlert(createdAlert), 'delete alert');
 
-                        context.alert = createdAlert;
+        logger.info(`Example: Deleted alert [ ${deletedAlert.alert_id} ] for [ ${user_id}@${alert_system} ]`);
 
-                        return context;
-                    }).catch((e) => {
-                        logger.warn(`Example: Failed to create an alert from template for [ ${user_id}@${alert_system} ]`);
-                        logger.error(e);
+        await wait(THRESHOLD);
 
-                        throw e;
-                    });
-            }).then((context) => {
-                return wait(THRESHOLD).then(() => {
-                    return context;
-                });
-            }).then((context) => {
-                logger.info(`Example: Deleting an alert for [ ${user_id}@${alert_system} ]`);
+        logger.info(`Example: Deleting template for [ ${user_id}@${alert_system} ]`);
 
-                return alertManager.deleteAlert(context.alert)
-                    .then((deletedAlert) => {
-                        logger.info(`Example: Deleted alert [ ${deletedAlert.alert_id} ] for [ ${user_id}@${alert_system} ]`);
+        const deletedTemplate = await perform(() => alertManager.deleteTemplate(updatedTemplate), 'delete template');
 
-                        context.alert = null;
-
-                        return context;
-                    }).catch((e) => {
-                        logger.warn(`Example: Failed to delete alert for [ ${user_id}@${alert_system} ]`);
-                        logger.error(e);
-
-                        throw e;
-                    });
-            }).then((context) => {
-                return wait(THRESHOLD).then(() => {
-                    return context;
-                });
-            }).then((context) => {
-                logger.info(`Example: Deleting template for [ ${user_id}@${alert_system} ]`);
-
-                return alertManager.deleteTemplate(context.template)
-                    .then((deletedTemplate) => {
-                        logger.info(`Example: Deleted template [ ${deletedTemplate.template_id} ] for [ ${user_id}@${alert_system} ]`);
-
-                        context.template = null;
-
-                        return context;
-                    }).catch((e) => {
-                        logger.warn(`Example: Failed to delete template for [ ${user_id}@${alert_system} ]`);
-                        logger.error(e);
-
-                        throw e;
-                    });
-            });
-    }).catch((e) => {
+        logger.info(`Example: Deleted template [ ${deletedTemplate.template_id} ] for [ ${user_id}@${alert_system} ]`);
+    } catch {
         logger.warn(`Example: Failed to connect to the Barchart Alerting Service`);
-    }).then(() => {
+    } finally {
         logger.info(`Example: Disposing AlertManager`);
 
         alertManager.dispose();
-    });
-
-function wait(delay) {
-    return promise.build((resolve) => {
-        setTimeout(() => {
-            resolve();
-        }, delay);
-    });
+    }
 }
+
+async function perform(action, description) {
+    try {
+        return await action();
+    } catch (e) {
+        logger.warn(`Example: Failed to ${description} for [ ${user_id}@${alert_system} ]`);
+        logger.error(e);
+
+        throw e;
+    }
+}
+
+main();

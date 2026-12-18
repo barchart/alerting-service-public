@@ -1,15 +1,16 @@
-const process = require('process');
+import process from 'node:process';
+import { setTimeout as wait } from 'node:timers/promises';
 
-const AlertManager = require('./../../lib/AlertManager');
+import AlertManager from '../../lib/AlertManager.js';
 
-const AdapterForHttp = require('./../../lib/adapters/AdapterForHttp'),
-	AdapterForSocketIo = require('./../../lib/adapters/AdapterForSocketIo');
+import AdapterForHttp from '../../lib/adapters/AdapterForHttp.js';
+import AdapterForSocketIo from '../../lib/adapters/AdapterForSocketIo.js';
 
-const JwtProvider = require('./../../lib/security/JwtProvider'),
-	getJwtGenerator = require('./../../lib/security/demo/getJwtGenerator');
+import JwtProvider from '../../lib/security/JwtProvider.js';
+import getJwtGenerator from '../../lib/security/demo/getJwtGenerator.js';
 
-const LoggerFactory = require('./../../lib/logging/LoggerFactory'),
-	CustomLoggingProvider = require('./logging/CustomLoggingProvider');
+import LoggerFactory from '../../lib/logging/LoggerFactory.js';
+import CustomLoggingProvider from './logging/CustomLoggingProvider.js';
 
 LoggerFactory.configure(new CustomLoggingProvider());
 
@@ -103,113 +104,80 @@ const jwtProvider = new JwtProvider(jwtGenerator, 60000, 'dev');
 
 logger.info(`Example: Connecting to the Barchart Alerting Service`);
 
-alertManager.connect(jwtProvider)
-	.then(() => {
+async function main() {
+	try {
+		await alertManager.connect(jwtProvider);
+
 		logger.info(`Example: Connected to the Barchart Alerting Service`);
+		logger.info(`Example: Subscribing to templates (creation, deletion, and mutation)`);
 
-		return Promise.resolve({})
-			.then((context) => {
-				logger.info(`Example: Subscribing to templates (creation, deletion, and mutation)`);
+		const query = { user_id, alert_system };
 
-				const payload = { user_id: user_id, alert_system: alert_system };
+		const handleTemplateChanged = (template) => {
+			logger.info(`Example: Template changed [ ${template.template_id} ]`);
+		};
 
-				const handleTemplateChanged = (template) => {
-					logger.info(`Example: Template changed [ ${template.template_id} ]`);
-				};
+		const handleTemplateDeleted = (template) => {
+			logger.info(`Example: Template deleted [ ${template.template_id} ]`);
+		};
 
-				const handleTemplateDeleted = (template) => {
-					logger.info(`Example: Template deleted [ ${template.template_id} ]`);
-				};
+		const handleTemplateCreated = (template) => {
+			logger.info(`Example: Template created [ ${template.template_id} ]`);
+		};
 
-				const handleTemplateCreated = (template) => {
-					logger.info(`Example: Template created [ ${template.template_id} ]`);
-				};
+		const subscription = alertManager.subscribeTemplates(query, handleTemplateChanged, handleTemplateDeleted, handleTemplateCreated);
 
-				context.subscription = alertManager.subscribeTemplates(payload, handleTemplateChanged, handleTemplateDeleted, handleTemplateCreated);
+		logger.info(`Example: Subscribed to templates (creation, deletion, and mutation)`);
+		logger.info(`Example: Subscription established, the "change" callback will be notified of any existing templates`);
 
-				logger.info(`Example: Subscribed to templates (creation, deletion, and mutation)`);
+		await wait(3000);
 
-				return context;
-			}).then((context) => {
-				logger.info(`Example: Subscription established, the "change" callback will be notified of any existing templates`);
+		logger.info(`Example: Creating a new template, the "created" callback will be notified`);
 
-				return new Promise((resolve) => {
-					setTimeout(() => {
-						resolve(context);
-					}, 3000);
-				});
-			}).then((context) => {
-				logger.info(`Example: Creating a new template, the "created" callback will be notified`);
-
-				const template = { };
-
-				template.user_id = user_id;
-				template.alert_system = alert_system;
-				template.name = 'New Template for Subscribe Demo';
-
-				template.conditions = [
-					{
-						property: {
-							property_id: 1
-						},
-						operator: {
-							operand: '100',
-							operand_display: '100',
-							operand_format: '100.00',
-							operator_id: 2
-						}
+		const template = {
+			user_id,
+			alert_system,
+			name: 'New Template for Subscribe Demo',
+			conditions: [
+				{
+					property: {
+						property_id: 1
+					},
+					operator: {
+						operand: '100',
+						operand_display: '100',
+						operand_format: '100.00',
+						operator_id: 2
 					}
-				];
+				}
+			]
+		};
+		const created = await alertManager.createTemplate(template);
 
-				return alertManager.createTemplate(template)
-					.then((created) => {
-						context.created = created;
+		logger.info(`Example: Updating the template, the "updated" callback will be notified`);
 
-						return context;
-					});
-			}).then((context) => {
-				logger.info(`Example: Updating the template, the "updated" callback will be notified`);
+		const updated = await alertManager.updateTemplate({
+			template_id: created.template_id,
+			name: 'Updated name for Subscribe Demo',
+			description: 'Updated description for Subscribe Demo'
+		});
 
-				const template = { };
+		logger.info(`Example: Deleting the template, the "deleted" callback will be notified`);
 
-				template.template_id = context.created.template_id;
-				template.name = 'Updated name for Subscribe Demo';
-				template.description = 'Updated description for Subscribe Demo';
+		await alertManager.deleteTemplate({ template_id: updated.template_id });
 
-				return alertManager.updateTemplate(template)
-					.then((created) => {
-						context.created = created;
+		logger.info(`Example: Waiting a few moments for callbacks to be invoked and disposing the subscription to templates`);
 
-						return context;
-					});
-			}).then((context) => {
-				logger.info(`Example: Deleting the template, the "deleted" callback will be notified`);
+		await wait(3000);
 
-				const template = { };
-
-				template.template_id = context.created.template_id;
-
-				return alertManager.deleteTemplate(template)
-					.then((created) => {
-						context.created = created;
-
-						return context;
-					});
-			}).then((context) => {
-				logger.info(`Example: Waiting a few moments for callbacks to be invoked and disposing the subscription to templates`);
-
-				return new Promise((resolve) => {
-					setTimeout(() => {
-						context.subscription.dispose();
-
-						resolve(context);
-					}, 3000);
-				});
-			});
-	}).catch((e) => {
+		subscription.dispose();
+	} catch {
 		logger.warn(`Example: Failed to connect to the Barchart Alerting Service`);
-	}).then(() => {
+	} finally {
 		logger.info(`Example: Disposing AlertManager`);
 
 		alertManager.dispose();
-	});
+	}
+}
+
+main();

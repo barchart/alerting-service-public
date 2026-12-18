@@ -1,15 +1,15 @@
-const process = require('process');
+import process from 'node:process';
 
-const AlertManager = require('./../../lib/AlertManager');
+import AlertManager from '../../lib/AlertManager.js';
 
-const AdapterForHttp = require('./../../lib/adapters/AdapterForHttp'),
-	AdapterForSocketIo = require('./../../lib/adapters/AdapterForSocketIo');
+import AdapterForHttp from '../../lib/adapters/AdapterForHttp.js';
+import AdapterForSocketIo from '../../lib/adapters/AdapterForSocketIo.js';
 
-const JwtProvider = require('./../../lib/security/JwtProvider'),
-	getJwtGenerator = require('./../../lib/security/demo/getJwtGenerator');
+import JwtProvider from '../../lib/security/JwtProvider.js';
+import getJwtGenerator from '../../lib/security/demo/getJwtGenerator.js';
 
-const LoggerFactory = require('./../../lib/logging/LoggerFactory'),
-	CustomLoggingProvider = require('./logging/CustomLoggingProvider');
+import LoggerFactory from '../../lib/logging/LoggerFactory.js';
+import CustomLoggingProvider from './logging/CustomLoggingProvider.js';
 
 LoggerFactory.configure(new CustomLoggingProvider());
 
@@ -103,36 +103,37 @@ const jwtProvider = new JwtProvider(jwtGenerator, 60000, 'dev');
 
 logger.info(`Example: Connecting to the Barchart Alerting Service`);
 
-alertManager.connect(jwtProvider)
-	.then(() => {
+async function main() {
+	try {
+		await alertManager.connect(jwtProvider);
+
 		logger.info(`Example: Connected to the Barchart Alerting Service`);
 
-		return Promise.resolve({})
-			.then((context) => {
-				logger.info(`Example: Updating template ordering`);
+		logger.info(`Example: Updating template ordering`);
 
-				const templates = [];
+		const templates = [];
 
-				templates.push({ template_id: '31571e63-d62d-4a1e-8254-f0113bde6b81', sort_order: 77777 });
-				templates.push({ template_id: '5eb20f77-a69d-4b10-9c45-b0b81fc0c6f2', sort_order: 88888 });
+		templates.push({ template_id: '31571e63-d62d-4a1e-8254-f0113bde6b81', sort_order: 77777 });
+		templates.push({ template_id: '5eb20f77-a69d-4b10-9c45-b0b81fc0c6f2', sort_order: 88888 });
 
-				return alertManager.updateTemplateOrder(templates)
-					.then((updated) => {
-						logger.info(`Example: Updated template ordering`);
-						logger.info(JSON.stringify(updated, null, 2));
+		try {
+			const updated = await alertManager.updateTemplateOrder(templates);
 
-						return context;
-					}).catch((e) => {
-						logger.warn(`Example: Failed to update template ordering`);
-						logger.error(e);
+			logger.info(`Example: Updated template ordering`);
+			logger.info(JSON.stringify(updated, null, 2));
+		} catch (e) {
+			logger.warn(`Example: Failed to update template ordering`);
+			logger.error(e);
 
-						throw e;
-					});
-			});
-	}).catch((e) => {
+			throw e;
+		}
+	} catch {
 		logger.warn(`Example: Failed to connect to the Barchart Alerting Service`);
-	}).then(() => {
+	} finally {
 		logger.info(`Example: Disposing AlertManager`);
 
 		alertManager.dispose();
-	});
+	}
+}
+
+main();

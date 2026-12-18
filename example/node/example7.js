@@ -1,15 +1,15 @@
-const process = require('process');
+import process from 'node:process';
 
-const AlertManager = require('./../../lib/AlertManager');
+import AlertManager from '../../lib/AlertManager.js';
 
-const AdapterForHttp = require('./../../lib/adapters/AdapterForHttp'),
-	AdapterForSocketIo = require('./../../lib/adapters/AdapterForSocketIo');
+import AdapterForHttp from '../../lib/adapters/AdapterForHttp.js';
+import AdapterForSocketIo from '../../lib/adapters/AdapterForSocketIo.js';
 
-const JwtProvider = require('./../../lib/security/JwtProvider'),
-	getJwtGenerator = require('./../../lib/security/demo/getJwtGenerator');
+import JwtProvider from '../../lib/security/JwtProvider.js';
+import getJwtGenerator from '../../lib/security/demo/getJwtGenerator.js';
 
-const LoggerFactory = require('./../../lib/logging/LoggerFactory'),
-	CustomLoggingProvider = require('./logging/CustomLoggingProvider');
+import LoggerFactory from '../../lib/logging/LoggerFactory.js';
+import CustomLoggingProvider from './logging/CustomLoggingProvider.js';
 
 LoggerFactory.configure(new CustomLoggingProvider());
 
@@ -129,54 +129,52 @@ function getElapsedTime(finish, start) {
 
 timing.connect.start = getTime();
 
-alertManager.connect(jwtProvider)
-	.then(() => {
+async function main() {
+	try {
+		await alertManager.connect(jwtProvider);
+
 		timing.connect.finish = getTime();
 
 		logger.info(`Example: Connected to the Barchart Alerting Service`);
 
 		timing.properties.start = getTime();
 
-		return Promise.resolve({})
-			.then((context) => {
-				logger.info(`Example: Retrieving properties`);
+		logger.info(`Example: Retrieving properties`);
 
-				return alertManager.getProperties()
-					.then((response) => {
-						timing.properties.finish = getTime();
+		let properties;
 
-						logger.info(`Example: Retrieved ${response.length} properties`);
+		try {
+			properties = await alertManager.getProperties();
+			timing.properties.finish = getTime();
 
-						context.properties = response;
+			logger.info(`Example: Retrieved ${properties.length} properties`);
+		} catch (e) {
+			logger.warn(`Example: Failed retrieve properties`);
+			logger.error(e);
 
-						return context;
-					}).catch((e) => {
-						logger.warn(`Example: Failed retrieve properties`);
-						logger.error(e);
+			throw e;
+		}
 
-						throw e;
-					});
-			}).then((context) => {
-				timing.grouping.start = getTime();
+		timing.grouping.start = getTime();
 
-				logger.info(`Example: Grouping properties into tree`);
+		logger.info(`Example: Grouping properties into tree`);
 
-				const groups = AlertManager.getPropertyTree(context.properties);
+		AlertManager.getPropertyTree(properties);
 
-				timing.grouping.finish = getTime();
+		timing.grouping.finish = getTime();
 
-				return context;
-			}).then((context) => {
-				logger.info(`Example: Backend connect time was ${getElapsedTime(timing.connect.finish, timing.connect.start)}`);
-				logger.info(`Example: Property download time was ${getElapsedTime(timing.properties.finish, timing.properties.start)}`);
-				logger.info(`Example: Property grouping time was ${getElapsedTime(timing.grouping.finish, timing.grouping.start)}`);
+		logger.info(`Example: Backend connect time was ${getElapsedTime(timing.connect.finish, timing.connect.start)}`);
+		logger.info(`Example: Property download time was ${getElapsedTime(timing.properties.finish, timing.properties.start)}`);
+		logger.info(`Example: Property grouping time was ${getElapsedTime(timing.grouping.finish, timing.grouping.start)}`);
 
-				logger.info(`Example: Total elapsed time was ${getElapsedTime(timing.grouping.finish, timing.connect.start)}`);
-			});
-	}).catch((e) => {
-	logger.warn(`Example: Failed to connect to the Barchart Alerting Service`);
-}).then(() => {
-	logger.info(`Example: Disposing AlertManager`);
+		logger.info(`Example: Total elapsed time was ${getElapsedTime(timing.grouping.finish, timing.connect.start)}`);
+	} catch {
+		logger.warn(`Example: Failed to connect to the Barchart Alerting Service`);
+	} finally {
+		logger.info(`Example: Disposing AlertManager`);
 
-	alertManager.dispose();
-});
+		alertManager.dispose();
+	}
+}
+
+main();

@@ -17,15 +17,15 @@ Two options exist:
 
 This is a single-page browser application written with [Knockout.js](https://knockoutjs.com/), consisting of three source files:
 
-* `index.html` — Initial HTML page, including with [Knockout.js](https://knockoutjs.com/) templates with reactive data binding directives.
-* `js/example.js` — JavaScript source, including [Knockout.js](https://knockoutjs.com/) observables, data models, and event-handling functions.
+* `example.html` — Initial HTML page with [Knockout.js](https://knockoutjs.com/) templates and reactive data bindings.
+* `js/startup.js` — JavaScript source, including Knockout.js observables, data models, and event-handling functions.
 * `example.css` — Simple stylesheet.
 
 #### Build
 
-Generate the JavaScript bundle (referenced by `index.html`) as follows:
+Run these commands from the repository root with Node.js 24 to generate the JavaScript bundle used by `example.html`.
 
 ```shell
-npm install
-gulp build-example-bundle
+yarn install --frozen-lockfile
+yarn build
 ```

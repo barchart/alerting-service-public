@@ -1,15 +1,15 @@
-const process = require('process');
+import process from 'node:process';
 
-const AlertManager = require('./../../lib/AlertManager');
+import AlertManager from '../../lib/AlertManager.js';
 
-const AdapterForHttp = require('./../../lib/adapters/AdapterForHttp'),
-	AdapterForSocketIo = require('./../../lib/adapters/AdapterForSocketIo');
+import AdapterForHttp from '../../lib/adapters/AdapterForHttp.js';
+import AdapterForSocketIo from '../../lib/adapters/AdapterForSocketIo.js';
 
-const JwtProvider = require('./../../lib/security/JwtProvider'),
-	getJwtGenerator = require('./../../lib/security/demo/getJwtGenerator');
+import JwtProvider from '../../lib/security/JwtProvider.js';
+import getJwtGenerator from '../../lib/security/demo/getJwtGenerator.js';
 
-const LoggerFactory = require('./../../lib/logging/LoggerFactory'),
-	CustomLoggingProvider = require('./logging/CustomLoggingProvider');
+import LoggerFactory from '../../lib/logging/LoggerFactory.js';
+import CustomLoggingProvider from './logging/CustomLoggingProvider.js';
 
 //LoggerFactory.configureForConsole();
 //LoggerFactory.configureForSilence();
@@ -107,63 +107,46 @@ const jwtProvider = new JwtProvider(jwtGenerator, 60000);
 
 logger.info(`Example: Connecting to the Barchart Alerting Service`);
 
-alertManager.connect(jwtProvider)
-	.then(() => {
+async function main() {
+	try {
+		await alertManager.connect(jwtProvider);
+
 		logger.info(`Example: Connected to the Barchart Alerting Service`);
 
-		return Promise.resolve({ })
-			.then((context) => {
-				logger.info(`Example: Downloading all properties`);
+		try {
+			logger.info(`Example: Downloading all properties`);
 
-				return alertManager.getProperties()
-					.then((properties) => {
-						logger.info(`Example: Downloaded [ ${properties.length} ] properties`);
+			const properties = await alertManager.getProperties();
 
-						context.properties = properties;
+			logger.info(`Example: Downloaded [ ${properties.length} ] properties`);
+			logger.info(`Example: Filtering valid properties for symbol [ ${symbol} ] and target [ 1 ]`);
 
-						return context;
-					});
-			}).then((context) => {
-				logger.info(`Example: Filtering valid properties for symbol [ ${symbol} ] and target [ 1 ]`);
+			const filteredProperties = await AlertManager.filterPropertiesForSymbol(properties, symbol, 1);
 
-				return AlertManager.filterPropertiesForSymbol(context.properties, symbol, 1)
-					.then((filtered) => {
-						logger.info(`Example: [ ${filtered.length} ] of [ ${context.properties.length} ] properties are valid for [ ${symbol} ] and target [ 1 ]`);
+			logger.info(`Example: [ ${filteredProperties.length} ] of [ ${properties.length} ] properties are valid for [ ${symbol} ] and target [ 1 ]`);
 
-						return context;
-					});
-			}).then((context) => {
-				const payload = { };
+			const payload = { user_id, alert_system };
 
-				payload.user_id = user_id;
-				payload.alert_system = alert_system;
+			logger.info(`Example: Downloading all templates for user [ ${payload.user_id} ] [ ${payload.alert_system} ]`);
 
-				logger.info(`Example: Downloading all templates for user [ ${payload.user_id} ] [ ${payload.alert_system} ]`);
+			const templates = await alertManager.retrieveTemplates(payload);
 
-				return alertManager.retrieveTemplates(payload)
-					.then((templates) => {
-						logger.info(`Example: Downloaded [ ${templates.length} ] templates for user [ ${payload.user_id} ] [ ${payload.alert_system} ]`);
+			logger.info(`Example: Downloaded [ ${templates.length} ] templates for user [ ${payload.user_id} ] [ ${payload.alert_system} ]`);
+			logger.info(`Example: Filtering templates properties for symbol [ ${symbol} ]`);
 
-						context.templates = templates;
+			const filteredTemplates = await AlertManager.filterTemplatesForSymbol(templates, symbol, alert_system);
 
-						return context;
-					});
-			}).then((context) => {
-				logger.info(`Example: Filtering templates properties for symbol [ ${symbol} ]`);
-
-				return AlertManager.filterTemplatesForSymbol(context.templates, symbol, alert_system)
-					.then((filtered) => {
-						logger.info(`Example: [ ${filtered.length} ] of [ ${context.templates.length} ] templates are valid for [ ${symbol} ]`);
-
-						return context;
-					});
-			}).catch((e) => {
-				logger.error('Example: An error occurred while running the script', e);
-			});
-	}).catch((e) => {
+			logger.info(`Example: [ ${filteredTemplates.length} ] of [ ${templates.length} ] templates are valid for [ ${symbol} ]`);
+		} catch (e) {
+			logger.error('Example: An error occurred while running the script', e);
+		}
+	} catch {
 		logger.warn(`Example: Failed to connect to the Barchart Alerting Service`);
-	}).then(() => {
+	} finally {
 		logger.info(`Example: Disposing AlertManager`);
 
 		alertManager.dispose();
-	});
+	}
+}
+
+main();

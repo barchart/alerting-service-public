@@ -1,15 +1,15 @@
-const process = require('process');
+import process from 'node:process';
 
-const AlertManager = require('./../../lib/AlertManager');
+import AlertManager from '../../lib/AlertManager.js';
 
-const AdapterForHttp = require('./../../lib/adapters/AdapterForHttp'),
-	AdapterForSocketIo = require('./../../lib/adapters/AdapterForSocketIo');
+import AdapterForHttp from '../../lib/adapters/AdapterForHttp.js';
+import AdapterForSocketIo from '../../lib/adapters/AdapterForSocketIo.js';
 
-const JwtProvider = require('./../../lib/security/JwtProvider'),
-	getJwtGenerator = require('./../../lib/security/demo/getJwtGenerator');
+import JwtProvider from '../../lib/security/JwtProvider.js';
+import getJwtGenerator from '../../lib/security/demo/getJwtGenerator.js';
 
-const LoggerFactory = require('./../../lib/logging/LoggerFactory'),
-	CustomLoggingProvider = require('./logging/CustomLoggingProvider');
+import LoggerFactory from '../../lib/logging/LoggerFactory.js';
+import CustomLoggingProvider from './logging/CustomLoggingProvider.js';
 
 //LoggerFactory.configureForConsole();
 //LoggerFactory.configureForSilence();
@@ -127,8 +127,10 @@ const jwtProvider = new JwtProvider(jwtGenerator, 60000);
 
 logger.info(`Example: Connecting to the Barchart Alerting Service`);
 
-alertManager.connect(jwtProvider)
-	.then(() => {
+async function main() {
+	try {
+		await alertManager.connect(jwtProvider);
+
 		logger.info(`Example: Connected to the Barchart Alerting Service`);
 		logger.info(`Example: Retrieving alert trigger for [ ${user_id}@${alert_system} ] [ ${alert_id}@${trigger_date} ]`);
 
@@ -140,19 +142,23 @@ alertManager.connect(jwtProvider)
 		payload.alert_id = alert_id;
 		payload.trigger_date = trigger_date;
 
-		return alertManager.retrieveTrigger(payload)
-			.then((trigger) => {
-				logger.info(`Example: Retrieved alert trigger`);
-				logger.info(JSON.stringify(trigger, null, 2));
-			}).catch((e) => {
-				console.log(e);
+		try {
+			const trigger = await alertManager.retrieveTrigger(payload);
 
-				logger.warn(`Example: Failed to retrieve trigger for [ ${user_id}@${alert_system} ] [ ${alert_id}@${trigger_date} ]`);
-			});
-	}).catch((e) => {
+			logger.info(`Example: Retrieved alert trigger`);
+			logger.info(JSON.stringify(trigger, null, 2));
+		} catch (e) {
+			console.log(e);
+
+			logger.warn(`Example: Failed to retrieve trigger for [ ${user_id}@${alert_system} ] [ ${alert_id}@${trigger_date} ]`);
+		}
+	} catch {
 		logger.warn(`Example: Failed to connect to the Barchart Alerting Service`);
-	}).then(() => {
+	} finally {
 		logger.info(`Example: Disposing AlertManager`);
 
 		alertManager.dispose();
-	});
+	}
+}
+
+main();
