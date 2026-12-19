@@ -8,6 +8,7 @@
 * Fixed an unhandled promise rejection when the HTTP adapter shuts down with a poll pending.
 * HTTP requests to retrieve alerts now reject when the request fails, so callers can distinguish a failure from an empty alert list.
 * HTTP trigger subscriptions now use their own polling results, preventing false deletion events after separate filtered queries.
+* Failed instrument lookups are removed from the cache so the next attempt can retry.
 
 **Technical Enhancements**
 
