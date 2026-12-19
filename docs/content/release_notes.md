@@ -7,6 +7,7 @@
 * Editing an alert now validates the replacement's symbols and prices before deleting the existing alert.
 * Fixed an unhandled promise rejection when the HTTP adapter shuts down with a poll pending.
 * HTTP requests to retrieve alerts now reject when the request fails, so callers can distinguish a failure from an empty alert list.
+* HTTP trigger subscriptions now use their own polling results, preventing false deletion events after separate filtered queries.
 
 **Technical Enhancements**
 
