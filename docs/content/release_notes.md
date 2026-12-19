@@ -5,6 +5,7 @@
 
 * Socket.IO requests now reject when authentication fails.
 * Editing an alert now validates the replacement's symbols and prices before deleting the existing alert.
+* Fixed an unhandled promise rejection when the HTTP adapter shuts down with a poll pending.
 
 **Technical Enhancements**
 
