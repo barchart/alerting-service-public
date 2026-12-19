@@ -22,7 +22,7 @@
 **Kind**: global abstract class  
 **Extends**: <code>Disposable</code>  
 **Access**: public  
-**Import**: @barchart/alerts-client-js/lib/adapters/AdapterBase  
+**Import**: `import { AdapterBase } from '@barchart/alerts-client-js';`<br>
 **File**: /lib/adapters/AdapterBase.js  
 **See**
 
@@ -114,7 +114,7 @@
 **Kind**: global class  
 **Extends**: [<code>AdapterBase</code>](#AdapterBase)  
 **Access**: public  
-**Import**: @barchart/alerts-client-js/lib/adapters/AdapterForHttp  
+**Import**: `import { AdapterForHttp } from '@barchart/alerts-client-js';`<br>
 **File**: /lib/adapters/AdapterForHttp.js  
 
 * [AdapterForHttp](#AdapterForHttp) ⇐ [<code>AdapterBase</code>](#AdapterBase)
@@ -179,7 +179,7 @@
 **Kind**: global class  
 **Extends**: [<code>AdapterBase</code>](#AdapterBase)  
 **Access**: public  
-**Import**: @barchart/alerts-client-js/lib/adapters/AdapterForSocketIo  
+**Import**: `import { AdapterForSocketIo } from '@barchart/alerts-client-js';`<br>
 **File**: /lib/adapters/AdapterForSocketIo.js  
 
 * [AdapterForSocketIo](#AdapterForSocketIo) ⇐ [<code>AdapterBase</code>](#AdapterBase)
@@ -243,7 +243,6 @@
 **Kind**: global class  
 **Extends**: [<code>AdapterBase</code>](#AdapterBase)  
 **Access**: public  
-**Import**: @barchart/alerts-client-js/lib/adapters/AdapterForWebSockets  
 **File**: /lib/adapters/AdapterForWebSockets.js  
 
 * [AdapterForWebSockets](#AdapterForWebSockets) ⇐ [<code>AdapterBase</code>](#AdapterBase)

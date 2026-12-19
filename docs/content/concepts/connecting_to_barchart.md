@@ -19,7 +19,7 @@ The Barchart Alerting Service supports two secure protocols:
 First, create an instance of the [```AlertManager```](/content/sdk/lib?id=alertmanager) class. In general, will only need to create one instance. Pick a transport protocol by passing an "adapter" as follows:
 
 ```js
-import AdapterForSocketIo from '@barchart/alerts-client-js/lib/adapters/AdapterForSocketIo.js';
+import { AdapterForSocketIo, AlertManager } from '@barchart/alerts-client-js';
 
 const host = 'alerts-management-demo.barchart.com';
 const port = 443;
@@ -31,7 +31,7 @@ const manager = new AlertManager(host, port, secure, AdapterForSocketIo);
 or, alternately:
 
 ```js
-import AdapterForHttp from '@barchart/alerts-client-js/lib/adapters/AdapterForHttp.js';
+import { AdapterForHttp, AlertManager } from '@barchart/alerts-client-js';
 
 const host = 'alerts-management-demo.barchart.com';
 const port = 443;
@@ -40,7 +40,7 @@ const secure = true;
 const manager = new AlertManager(host, port, secure, AdapterForHttp);
 ```
 
-Once the ```AlertManager``` has been instantiated, the ```start``` function should be invoked, passing a ```JwtProvider``` instance. A discussion of the ```JwtProvider``` can be found in the next section — [Key Concepts: Securing the Connection](/content/concepts/securing_the_connection).
+Once the ```AlertManager``` has been instantiated, call ```manager.connect(jwtProvider)``` with a ```JwtProvider``` instance. A discussion of the ```JwtProvider``` can be found in the next section — [Key Concepts: Securing the Connection](/content/concepts/securing_the_connection).
 
 ## Using the API
 

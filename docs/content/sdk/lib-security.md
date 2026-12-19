@@ -14,7 +14,7 @@
 
 **Kind**: global class  
 **Access**: public  
-**Import**: @barchart/alerts-client-js/lib/security/JwtPayload  
+**Import**: `import { JwtPayload } from '@barchart/alerts-client-js';`<br>
 **File**: /lib/security/JwtPayload.js  
 
 * [JwtPayload](#JwtPayload)
@@ -75,7 +75,7 @@
 
 **Kind**: global class  
 **Access**: public  
-**Import**: @barchart/alerts-client-js/lib/security/JwtProvider  
+**Import**: `import { JwtProvider } from '@barchart/alerts-client-js';`<br>
 **File**: /lib/security/JwtProvider.js  
 
 * [JwtProvider](#JwtProvider)

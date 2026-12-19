@@ -6,7 +6,7 @@
 **Kind**: global class  
 **Extends**: <code>Disposable</code>  
 **Access**: public  
-**Import**: @barchart/alerts-client-js/lib/AlertManager  
+**Import**: `import { AlertManager } from '@barchart/alerts-client-js';`<br>
 **File**: /lib/AlertManager.js  
 
 * [AlertManager](#AlertManager) ⇐ <code>Disposable</code>

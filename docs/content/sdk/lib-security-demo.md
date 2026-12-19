@@ -15,7 +15,7 @@
 **Kind**: static method of [<code>Functions</code>](#Functions)  
 **Returns**: [<code>Callbacks.JwtTokenGenerator</code>](/content/sdk/lib-security?id=callbacksjwttokengenerator)  
 **Access**: public  
-**Import**: @barchart/alerts-client-js/lib/security/demo/getJwtGenerator  
+**Import**: `import { getJwtGenerator } from '@barchart/alerts-client-js';`<br>
 **File**: /lib/security/demo/getJwtGenerator.js  
 
 | Param | Type | Description |

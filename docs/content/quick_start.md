@@ -52,13 +52,10 @@ Regardless of environment, the token payload uses two fields:
 
 The SDK provides an easy-to-use, promise-based mechanism for sending (and receiving) data. It does not require you to have knowledge of the transport layer.
 
-Connect to the remote service, using the adapter for HTTP transport, as follows:
+Connect to the remote service using the Socket.IO adapter:
 
 ```js
-import AlertManager from '@barchart/alerts-client-js/lib/AlertManager.js';
-import AdapterForSocketIo from '@barchart/alerts-client-js/lib/adapters/AdapterForSocketIo.js';
-import JwtProvider from '@barchart/alerts-client-js/lib/security/JwtProvider.js';
-import jwtGeneratorFactory from '@barchart/alerts-client-js/lib/security/demo/getJwtGenerator.js';
+import { AdapterForSocketIo, AlertManager, JwtProvider, getJwtGenerator } from '@barchart/alerts-client-js';
 
 const host = 'alerts-management-demo.barchart.com';
 const port = 443;
@@ -66,7 +63,7 @@ const secure = true;
 
 const alertManager = new AlertManager(host, port, secure, AdapterForSocketIo);
 
-const jwtGenerator = jwtGeneratorFactory('me', 'barchart.com');
+const jwtGenerator = getJwtGenerator('me', 'barchart.com');
 const jwtRefreshInterval = 60 * 1000 * 5;
 
 async function main() {

@@ -17,7 +17,7 @@
 
 **Kind**: global abstract class  
 **Access**: public  
-**Import**: @barchart/alerts-client-js/lib/logging/Logger  
+**Import**: `import { Logger } from '@barchart/alerts-client-js';`<br>
 **File**: /lib/logging/Logger.js  
 
 * *[Logger](#Logger)*
@@ -115,7 +115,7 @@
 
 **Kind**: global class  
 **Access**: public  
-**Import**: @barchart/alerts-client-js/lib/logging/LoggerFactory  
+**Import**: `import { LoggerFactory } from '@barchart/alerts-client-js';`<br>
 **File**: /lib/logging/LoggerFactory.js  
 
 * [LoggerFactory](#LoggerFactory)
@@ -179,7 +179,7 @@
 
 **Kind**: global abstract class  
 **Access**: public  
-**Import**: @barchart/alerts-client-js/lib/logging/LoggerProvider  
+**Import**: `import { LoggerProvider } from '@barchart/alerts-client-js';`<br>
 **File**: /lib/logging/LoggerProvider.js  
 
 * * *
