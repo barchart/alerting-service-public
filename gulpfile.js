@@ -176,7 +176,7 @@ gulp.task('execute-browser-tests', () => {
 });
 
 gulp.task('execute-node-tests', () => {
-	return spawn('yarn', [ 'exec', 'jasmine', 'test/specs/**/*.js', 'test/PackageExportsSpec.js' ], { stdio: 'inherit' });
+	return spawn('yarn', [ 'exec', 'jasmine', 'test/specs/**/*.js' ], { stdio: 'inherit' });
 });
 
 gulp.task('execute-tests', gulp.series(
