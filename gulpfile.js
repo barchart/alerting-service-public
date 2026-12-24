@@ -9,6 +9,7 @@ import { fromIni } from '@aws-sdk/credential-providers';
 import awspublish from 'gulp-awspublish';
 import esbuild from 'esbuild';
 import git from 'gulp-git';
+import merge from 'merge-stream';
 import prompt from 'gulp-prompt';
 import rename from 'gulp-rename';
 import replace from 'gulp-replace';
@@ -72,13 +73,19 @@ gulp.task('bump-version', (cb) => {
 gulp.task('embed-version', () => {
 	const version = getVersionFromPackage();
 
-	return gulp.src(['./docs/_coverpage.md'])
+	const sdk = gulp.src(['./lib/index.js'])
+		.pipe(replace(/^const version = '[0-9]+\.[0-9]+\.[0-9]+';$/m, `const version = '${version}';`))
+		.pipe(gulp.dest('./lib/'));
+
+	const coverpage = gulp.src(['./docs/_coverpage.md'])
 		.pipe(replace(/[0-9]+\.[0-9]+\.[0-9]+/g, version))
 		.pipe(gulp.dest('./docs/'));
+
+	return merge(sdk, coverpage);
 });
 
 gulp.task('commit-changes', () => {
-	return gulp.src(['./', './test/', './package.json', './docs/_coverpage.md', './example/browser/example.js'])
+	return gulp.src(['./', './test/', './package.json', './lib/index.js', './docs/_coverpage.md', './example/browser/example.js'])
 		.pipe(git.add())
 		.pipe(git.commit('Release. Bump version number'));
 });
