@@ -60,8 +60,7 @@
 		"gulp-replace": "^1.1.4",
 		"jasmine": "^7.1.0",
 		"jasmine-core": "^7.1.0",
-		"log4js": "^6.9.1",
-		"merge-stream": "^2.0.0"
+		"log4js": "^6.9.1"
 	},
 	"license": "MIT",
 	"private": false
