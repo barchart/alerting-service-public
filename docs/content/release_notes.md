@@ -4,14 +4,15 @@
 **Bug Fixes**
 
 * Socket.IO requests reject if local token acquisition fails, the connection closes, or the adapter is disposed.
+* Socket.IO requests now reject after 150 seconds without a response from the server.
 * Editing an alert now validates the replacement's symbols and prices before deleting the existing alert.
 * Fixed an unhandled promise rejection when the HTTP adapter shuts down with a poll pending.
 * HTTP requests to retrieve alerts now reject when the request fails, so callers can distinguish a failure from an empty alert list.
 * HTTP trigger subscriptions now use their own polling results, preventing false deletion events after separate filtered queries.
 * Failed instrument lookups are removed from the cache so the next attempt can retry.
 * Socket.IO connection attempts now close their socket when they time out or the alert manager is disposed.
-* HTTP subscriptions can be disposed safely after the alert manager shuts down, and stopped subscriptions ignore pending poll results.
-* HTTP trigger and template subscriptions now report initial records once through the change callback and new records through the creation callback.
+* HTTP and Socket.IO subscriptions can be disposed safely after the alert manager shuts down, and stopped subscriptions ignore pending poll results.
+* HTTP alert, trigger, and template subscriptions now report initial records once through the change callback and new records through the creation callback.
 
 **Technical Enhancements**
 
