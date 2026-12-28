@@ -40,9 +40,9 @@
         * [.getOperators()](#AlertManagergetOperators) ⇒ [<code>Promise.&lt;Array.&lt;Schema.Operator&gt;&gt;</code>](/content/sdk/lib-data?id=schemaoperator)
         * [.getPublisherTypes()](#AlertManagergetPublisherTypes) ⇒ [<code>Promise.&lt;Array.&lt;Schema.PublisherType&gt;&gt;</code>](/content/sdk/lib-data?id=schemapublishertype)
         * [.getPublisherTypeDefaults(query)](#AlertManagergetPublisherTypeDefaults) ⇒ [<code>Promise.&lt;Array.&lt;Schema.PublisherTypeDefault&gt;&gt;</code>](/content/sdk/lib-data?id=schemapublishertypedefault)
-        * [.assignPublisherTypeDefault(publisherTypeDefault)](#AlertManagerassignPublisherTypeDefault) ⇒ [<code>Promise.&lt;Schema.PublisherTypeDefault&gt;</code>](/content/sdk/lib-data?id=schemapublishertypedefault)
-        * [.deletePublisherTypeDefault(publisherTypeDefault)](#AlertManagerdeletePublisherTypeDefault) ⇒ [<code>Promise.&lt;Schema.PublisherTypeDefault&gt;</code>](/content/sdk/lib-data?id=schemapublishertypedefault)
-        * [.getServerVersion()](#AlertManagergetServerVersion) ⇒ <code>Promise.&lt;String&gt;</code>
+        * [.assignPublisherTypeDefault(publisherTypeDefault)](#AlertManagerassignPublisherTypeDefault) ⇒ [<code>Promise.&lt;Array.&lt;Schema.PublisherTypeDefault&gt;&gt;</code>](/content/sdk/lib-data?id=schemapublishertypedefault)
+        * [.deletePublisherTypeDefault(publisherTypeDefault)](#AlertManagerdeletePublisherTypeDefault) ⇒ [<code>Promise.&lt;Array.&lt;Schema.PublisherTypeDefault&gt;&gt;</code>](/content/sdk/lib-data?id=schemapublishertypedefault)
+        * [.getServerVersion()](#AlertManagergetServerVersion) ⇒ <code>Promise.&lt;{semver: String}&gt;</code>
         * [.getUser()](#AlertManagergetUser) ⇒ [<code>Promise.&lt;Schema.UserIdentifier&gt;</code>](/content/sdk/lib-data?id=schemauseridentifier)
     * _static_
         * [.version](#AlertManagerversion) ⇒ <code>String</code>
@@ -155,9 +155,9 @@
 * * *
 
 ### alertManager.editAlert(alert) :id=alertmanagereditalert
-> Performs a synthetic update operation on an existing alert. The
-> existing alert is deleted. Then, a new alert is created in its
-> place. The new alert will have the same identifier.
+> Validates and prepares a replacement for an existing alert before
+> deleting it. Then, the replacement is created. The backend assigns a new
+> identifier to the replacement, use the <code>alert_id</code> of the returned alert.
 
 **Kind**: instance method of [<code>AlertManager</code>](#AlertManager)  
 **Returns**: [<code>Promise.&lt;Schema.Alert&gt;</code>](/content/sdk/lib-data?id=schemaalert)  
@@ -502,7 +502,7 @@
 > or text message).
 
 **Kind**: instance method of [<code>AlertManager</code>](#AlertManager)  
-**Returns**: [<code>Promise.&lt;Schema.PublisherTypeDefault&gt;</code>](/content/sdk/lib-data?id=schemapublishertypedefault)  
+**Returns**: [<code>Promise.&lt;Array.&lt;Schema.PublisherTypeDefault&gt;&gt;</code>](/content/sdk/lib-data?id=schemapublishertypedefault)  
 **Access**: public  
 
 | Param | Type |
@@ -517,7 +517,7 @@
 > or text message).
 
 **Kind**: instance method of [<code>AlertManager</code>](#AlertManager)  
-**Returns**: [<code>Promise.&lt;Schema.PublisherTypeDefault&gt;</code>](/content/sdk/lib-data?id=schemapublishertypedefault)  
+**Returns**: [<code>Promise.&lt;Array.&lt;Schema.PublisherTypeDefault&gt;&gt;</code>](/content/sdk/lib-data?id=schemapublishertypedefault)  
 **Access**: public  
 
 | Param | Type |
@@ -531,7 +531,7 @@
 > Returns the version number of the remote service you are connected to.
 
 **Kind**: instance method of [<code>AlertManager</code>](#AlertManager)  
-**Returns**: <code>Promise.&lt;String&gt;</code>  
+**Returns**: <code>Promise.&lt;{semver: String}&gt;</code>  
 **Access**: public  
 
 * * *

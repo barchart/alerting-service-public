@@ -53,7 +53,7 @@
 | user_id | <code>String</code> | <p>The alert owner's unique identifier.</p> |
 | alert_system | <code>String</code> | <p>The alert owner's domain.</p> |
 | [alert_state] | [<code>AlertState</code>](#EnumsAlertState) | <p>The alert's current status. Managed by the backend.</p> |
-| [alert_behaviour] | [<code>AlertBehaviour</code>](#EnumsAlertBehaviour) | <p>The alert's strategy for handling state changes after its conditions are met —<code>terminate</code> is the default value.</p> |
+| [alert_behavior] | [<code>AlertBehaviour</code>](#EnumsAlertBehaviour) | <p>The alert's strategy for handling state changes after its conditions are met —<code>terminate</code> is the default value.</p> |
 | [create_date] | <code>String</code> | <p>The time the alert was created (milliseconds since epoch). Managed by the backend.</p> |
 | [last_start_date] | <code>String</code> | <p>The last time the alert was started (milliseconds since epoch). Managed by the backend.</p> |
 | [last_trigger_date] | <code>String</code> | <p>The last time the alert was triggered (milliseconds since epoch). Managed by the backend.</p> |
@@ -200,7 +200,6 @@
 | --- | --- | --- |
 | user_id | <code>String</code> | <p>A value to match against an alert's <code>user_id</code> property.</p> |
 | alert_system | <code>String</code> | <p>A value to match against an alert's <code>alert_system</code> property.</p> |
-| [alert_system_key] | <code>String</code> | <p>A value to match against an alert's <code>alert_system_key</code> property.</p> |
 
 
 * * *

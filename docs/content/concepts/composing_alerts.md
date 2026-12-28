@@ -119,7 +119,7 @@ Additional properties are optional:
 * ```name``` — Ad hoc text.
 * ```user_notes``` — Ad hoc text.
 * ```alert_type``` — See the [Advanced Features](#using-advanced-features) section, below.
-* ```alert_behaviour``` — See the [Advanced Features](#using-advanced-features) section, below.
+* ```alert_behavior``` — See the [Advanced Features](#using-advanced-features) section, below.
 * ```schedules``` — See the [Advanced Features](#using-advanced-features) section, below.
 
 Also, refer to [```Schema.Alert```](/content/sdk/lib-data?id=schemaalert) for a formal definition of the data structure.
