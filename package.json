@@ -31,6 +31,7 @@
 	},
 	"scripts": {
 		"build": "gulp build",
+		"clean": "rm -rf node_modules",
 		"docs": "docsify serve ./docs",
 		"lint": "eslint .",
 		"release": "gulp release",
