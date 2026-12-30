@@ -40,14 +40,6 @@
   var __privateAdd = (obj, member, value) => member.has(obj) ? __typeError("Cannot add the same private member more than once") : member instanceof WeakSet ? member.add(obj) : member.set(obj, value);
   var __privateSet = (obj, member, value, setter) => (__accessCheck(obj, member, "write to private field"), setter ? setter.call(obj, value) : member.set(obj, value), value);
   var __privateMethod = (obj, member, method) => (__accessCheck(obj, member, "access private method"), method);
-  var __privateWrapper = (obj, member, setter, getter) => ({
-    set _(value) {
-      __privateSet(obj, member, value, setter);
-    },
-    get _() {
-      return __privateGet(obj, member, getter);
-    }
-  });
 
   // node_modules/@barchart/marketdata-api-js/node_modules/@barchart/common-js/lang/is.js
   var require_is = __commonJS({
@@ -10307,8 +10299,15 @@
       if (!source || isBuffer(source)) {
         continue;
       }
-      forEach(source, assignValue);
-      if (typeof source !== "object" || isArray(source) || !Object.getOwnPropertySymbols) {
+      if (typeof source !== "object" || isArray(source)) {
+        forEach(source, assignValue);
+        continue;
+      }
+      const keys2 = Object.keys(source);
+      for (let j = 0, len = keys2.length; j < len; j++) {
+        assignValue(source[keys2[j]], keys2[j]);
+      }
+      if (!Object.getOwnPropertySymbols) {
         continue;
       }
       const symbols = Object.getOwnPropertySymbols(source);
@@ -10506,8 +10505,9 @@
   function isSpecCompliantForm(thing) {
     return !!(thing && isFunction(thing.append) && thing[toStringTag] === "FormData" && thing[iterator]);
   }
-  var toJSONObject = (obj) => {
+  var toJSONObject = (obj, replacer) => {
     const visited = /* @__PURE__ */ new WeakSet();
+    const replace = isFunction(replacer) ? replacer : null;
     const visit = (source) => {
       if (isObject(source)) {
         if (visited.has(source)) {
@@ -10522,13 +10522,13 @@
           if (isSet(source)) {
             target = [];
             for (const value of source) {
-              const reducedValue = visit(value);
+              const reducedValue = visit(replace ? replace(value, void 0) : value);
               !isUndefined(reducedValue) && target.push(reducedValue);
             }
           } else {
             target = isArray(source) ? [] : {};
             forEach(source, (value, key) => {
-              const reducedValue = visit(value);
+              const reducedValue = visit(replace ? replace(value, key) : value);
               !isUndefined(reducedValue) && (target[key] = reducedValue);
             });
           }
@@ -11054,20 +11054,89 @@
 
   // node_modules/@barchart/common-js/node_modules/axios/lib/core/AxiosError.js
   var REDACTED = "[REDACTED ****]";
+  var AGENT_KEYS = ["httpAgent", "httpsAgent"];
+  var MAX_AGENT_LABEL_LENGTH = 100;
   function hasOwnOrPrototypeToJSON(source) {
     if (utils_default.hasOwnProp(source, "toJSON")) {
       return true;
     }
+    const seen = /* @__PURE__ */ new Set([source]);
     let prototype2 = Object.getPrototypeOf(source);
-    while (prototype2 && prototype2 !== Object.prototype) {
+    while (prototype2 && prototype2 !== Object.prototype && prototype2 !== Array.prototype && !seen.has(prototype2)) {
       if (utils_default.hasOwnProp(prototype2, "toJSON")) {
         return true;
       }
+      seen.add(prototype2);
       prototype2 = Object.getPrototypeOf(prototype2);
     }
     return false;
   }
-  function redactConfig(config, redactKeys) {
+  function isAgentLike(value) {
+    if (!utils_default.isObject(value)) {
+      return false;
+    }
+    try {
+      return !(utils_default.isPlainObject(value) || utils_default.isArray(value) || hasOwnOrPrototypeToJSON(value) || utils_default.isDate(value) || utils_default.isRegExp(value) || utils_default.isURLSearchParams(value));
+    } catch (e) {
+      return true;
+    }
+  }
+  function readDataProperty(source, key, inherited) {
+    const seen = /* @__PURE__ */ new Set();
+    let target = source;
+    while (target && !seen.has(target)) {
+      seen.add(target);
+      const descriptor = Object.getOwnPropertyDescriptor(target, key);
+      if (descriptor) {
+        return "value" in descriptor ? descriptor.value : void 0;
+      }
+      if (!inherited) {
+        return void 0;
+      }
+      target = Object.getPrototypeOf(target);
+    }
+    return void 0;
+  }
+  function hasAgentShape(value) {
+    try {
+      return utils_default.isObject(readDataProperty(value, "sockets")) && utils_default.isObject(readDataProperty(value, "freeSockets")) && utils_default.isObject(readDataProperty(value, "requests")) && utils_default.isFunction(readDataProperty(value, "addRequest", true)) && !utils_default.isPlainObject(value) && !hasOwnOrPrototypeToJSON(value);
+    } catch (e) {
+      return false;
+    }
+  }
+  function agentLabel(value) {
+    let name;
+    try {
+      const ctor = value.constructor;
+      name = ctor && ctor.name;
+    } catch (e) {
+    }
+    const isUsableName = typeof name === "string" && name.length > 0 && name.length <= MAX_AGENT_LABEL_LENGTH;
+    return `[${isUsableName ? name : "Agent"}]`;
+  }
+  function createAgentReplacer(config) {
+    const knownAgents = /* @__PURE__ */ new Set();
+    if (utils_default.isObject(config)) {
+      for (const key of AGENT_KEYS) {
+        let descriptor;
+        try {
+          descriptor = Object.getOwnPropertyDescriptor(config, key);
+        } catch (e) {
+          continue;
+        }
+        if (descriptor && "value" in descriptor && isAgentLike(descriptor.value)) {
+          knownAgents.add(descriptor.value);
+        }
+      }
+    }
+    return (value, key) => {
+      if (utils_default.isObject(value) && (knownAgents.has(value) || AGENT_KEYS.includes(key) && isAgentLike(value) || hasAgentShape(value))) {
+        return agentLabel(value);
+      }
+      return value;
+    };
+  }
+  function redactConfig(config, redactKeys, replaceAgent) {
     const lowerKeys = new Set(redactKeys.map((k) => String(k).toLowerCase()));
     const seen = [];
     const visit = (source) => {
@@ -11082,7 +11151,7 @@
       if (utils_default.isArray(source)) {
         result = [];
         source.forEach((v, i) => {
-          const reducedValue = visit(v);
+          const reducedValue = visit(replaceAgent(v, i));
           if (!utils_default.isUndefined(reducedValue)) {
             result[i] = reducedValue;
           }
@@ -11093,8 +11162,8 @@
           return source;
         }
         result = /* @__PURE__ */ Object.create(null);
-        for (const [key, value] of Object.entries(source)) {
-          const reducedValue = lowerKeys.has(key.toLowerCase()) ? REDACTED : visit(value);
+        for (const key of Object.keys(source)) {
+          const reducedValue = lowerKeys.has(key.toLowerCase()) ? REDACTED : visit(replaceAgent(source[key], key));
           if (!utils_default.isUndefined(reducedValue)) {
             result[key] = reducedValue;
           }
@@ -11104,6 +11173,181 @@
       return result;
     };
     return visit(config);
+  }
+  function isAxiosErrorLike(value) {
+    if (value instanceof AxiosError) {
+      return true;
+    }
+    if (!(value instanceof Error) && Object.prototype.toString.call(value) !== "[object Error]") {
+      return false;
+    }
+    return utils_default.hasOwnProp(value, "isAxiosError") && value.isAxiosError === true;
+  }
+  function isUnsafeSnapshotKey(key) {
+    return key === "__proto__" || key === "constructor" || key === "prototype";
+  }
+  var MAX_SNAPSHOT_DEPTH = 100;
+  function isBinarySnapshotValue(value) {
+    return utils_default.isArrayBuffer(value) || utils_default.isArrayBufferView(value) || utils_default.isBlob(value) || utils_default.isFile(value);
+  }
+  function createSnapshotArray(length) {
+    const array2 = new Array(length);
+    Object.defineProperty(array2, "toJSON", { __proto__: null, value: void 0 });
+    return array2;
+  }
+  function setSnapshotElement(array2, index, value) {
+    Object.defineProperty(array2, index, {
+      __proto__: null,
+      value,
+      writable: true,
+      enumerable: true,
+      configurable: true
+    });
+  }
+  var setValues = typeof Set !== "undefined" ? Set.prototype.values : null;
+  var boxedPrimitiveValueOf = {
+    "[object Number]": Number.prototype.valueOf,
+    "[object String]": String.prototype.valueOf,
+    "[object Boolean]": Boolean.prototype.valueOf
+  };
+  if (utils_default.isFunction(utils_default.global.BigInt)) {
+    boxedPrimitiveValueOf["[object BigInt]"] = utils_default.global.BigInt.prototype.valueOf;
+  }
+  function unboxPrimitive(value) {
+    const valueOf = boxedPrimitiveValueOf[Object.prototype.toString.call(value)];
+    if (!valueOf) {
+      return void 0;
+    }
+    try {
+      return { value: valueOf.call(value) };
+    } catch (err) {
+      return void 0;
+    }
+  }
+  function snapshotErrorResponseValue(source, rootKey, redactKeys) {
+    const lowerKeys = new Set((redactKeys || []).map((k) => String(k).toLowerCase()));
+    const seen = /* @__PURE__ */ new Set();
+    const visit = (value, key, depth, isToJSONResult) => {
+      if (typeof value === "bigint") {
+        return value.toString();
+      }
+      if (typeof value === "function" || typeof value === "symbol") {
+        return void 0;
+      }
+      if (value === null || typeof value !== "object") {
+        return value;
+      }
+      if (depth > MAX_SNAPSHOT_DEPTH || isBinarySnapshotValue(value) || utils_default.isStream(value) || utils_default.isReadableStream(value) || isAxiosErrorLike(value) || seen.has(value)) {
+        return void 0;
+      }
+      let hook;
+      if (!isToJSONResult && hasOwnOrPrototypeToJSON(value)) {
+        try {
+          hook = value.toJSON;
+        } catch (err) {
+          return void 0;
+        }
+      }
+      if (utils_default.isFunction(hook)) {
+        let expanded;
+        try {
+          expanded = hook.call(value, key);
+        } catch (err) {
+          return void 0;
+        }
+        if (expanded !== value) {
+          seen.add(value);
+          const result2 = visit(expanded, key, depth, true);
+          seen.delete(value);
+          return result2;
+        }
+      }
+      const unboxed = unboxPrimitive(value);
+      if (unboxed) {
+        return visit(unboxed.value, key, depth, true);
+      }
+      let setIterator;
+      if (setValues && (value instanceof Set || Object.prototype.toString.call(value) === "[object Set]")) {
+        try {
+          setIterator = setValues.call(value);
+        } catch (err) {
+        }
+      }
+      seen.add(value);
+      const toElement = (element, index) => {
+        const elementKey = String(index);
+        if (lowerKeys.has(elementKey)) {
+          return REDACTED;
+        }
+        const reducedValue = visit(element, elementKey, depth + 1, false);
+        return utils_default.isUndefined(reducedValue) ? null : reducedValue;
+      };
+      let result;
+      if (setIterator) {
+        result = createSnapshotArray(0);
+        for (const element of setIterator) {
+          setSnapshotElement(result, result.length, toElement(element, result.length));
+        }
+      } else if (utils_default.isArray(value)) {
+        result = createSnapshotArray(value.length);
+        for (let i = 0; i < result.length; i++) {
+          setSnapshotElement(result, i, utils_default.hasOwnProp(value, i) ? toElement(value[i], i) : null);
+        }
+      } else {
+        result = /* @__PURE__ */ Object.create(null);
+        for (const [entryKey, nested] of Object.entries(value)) {
+          if (isUnsafeSnapshotKey(entryKey)) {
+            continue;
+          }
+          const reducedValue = lowerKeys.has(entryKey.toLowerCase()) ? REDACTED : visit(nested, entryKey, depth + 1, false);
+          if (!utils_default.isUndefined(reducedValue)) {
+            result[entryKey] = reducedValue;
+          }
+        }
+      }
+      seen.delete(value);
+      return result;
+    };
+    try {
+      return visit(source, rootKey, 0, false);
+    } catch (err) {
+      return void 0;
+    }
+  }
+  function serializeErrorResponse(response, redactKeys) {
+    if (!response || typeof response !== "object") {
+      return void 0;
+    }
+    const keys2 = utils_default.isArray(redactKeys) ? redactKeys : [];
+    const lowerKeys = new Set(keys2.map((k) => String(k).toLowerCase()));
+    const snapshot = /* @__PURE__ */ Object.create(null);
+    if (utils_default.hasOwnProp(response, "status")) {
+      snapshot.status = response.status;
+    }
+    if (utils_default.hasOwnProp(response, "statusText")) {
+      snapshot.statusText = lowerKeys.has("statustext") ? REDACTED : response.statusText;
+    }
+    if (utils_default.hasOwnProp(response, "headers") && response.headers != null) {
+      if (lowerKeys.has("headers")) {
+        snapshot.headers = REDACTED;
+      } else {
+        const serializedHeaders = snapshotErrorResponseValue(response.headers, "headers", keys2);
+        if (!utils_default.isUndefined(serializedHeaders)) {
+          snapshot.headers = serializedHeaders;
+        }
+      }
+    }
+    if (utils_default.hasOwnProp(response, "data")) {
+      if (lowerKeys.has("data")) {
+        snapshot.data = REDACTED;
+      } else {
+        const serializedData = snapshotErrorResponseValue(response.data, "data", keys2);
+        if (!utils_default.isUndefined(serializedData)) {
+          snapshot.data = serializedData;
+        }
+      }
+    }
+    return snapshot;
   }
   function stringifySafely(value) {
     try {
@@ -11201,8 +11445,10 @@
     toJSON() {
       const config = this.config;
       const redactKeys = config && utils_default.hasOwnProp(config, "redact") ? config.redact : void 0;
-      const serializedConfig = utils_default.isArray(redactKeys) && redactKeys.length > 0 ? redactConfig(config, redactKeys) : utils_default.toJSONObject(config);
-      return {
+      const replaceAgent = createAgentReplacer(config);
+      const serializedConfig = utils_default.isArray(redactKeys) && redactKeys.length > 0 ? redactConfig(config, redactKeys, replaceAgent) : utils_default.toJSONObject(config, replaceAgent);
+      const serializeResponse = config && utils_default.hasOwnProp(config, "serializeErrorResponse") && config.serializeErrorResponse === true;
+      const json = {
         // Standard
         message: this.message,
         name: this.name,
@@ -11219,6 +11465,19 @@
         code: this.code,
         status: this.status
       };
+      if (serializeResponse) {
+        let serializedResponse;
+        try {
+          const response = this.response;
+          serializedResponse = response ? serializeErrorResponse(response, redactKeys) : void 0;
+        } catch (err) {
+          serializedResponse = void 0;
+        }
+        if (serializedResponse !== void 0) {
+          json.response = serializedResponse;
+        }
+      }
+      return json;
     }
   };
   AxiosError.ERR_BAD_OPTION_VALUE = "ERR_BAD_OPTION_VALUE";
@@ -12261,6 +12520,7 @@
   }
 
   // node_modules/@barchart/common-js/node_modules/axios/lib/core/mergeConfig.js
+  var { propertyIsEnumerable: propertyIsEnumerable2 } = Object.prototype;
   var headersToObject = (thing) => thing instanceof AxiosHeaders_default ? { ...thing } : thing;
   var ownEnumerableKeys = (thing) => {
     if (Object.getOwnPropertySymbols && Object.getOwnPropertyDescriptor) {
@@ -12272,6 +12532,15 @@
       );
     }
     return Object.keys(thing);
+  };
+  var ownEnumerableKeysOfBoth = (a, b) => {
+    const keys2 = ownEnumerableKeys(a);
+    const keysOfB = ownEnumerableKeys(b);
+    if (keys2.length === 0) return keysOfB;
+    for (let i = 0, len = keysOfB.length; i < len; i++) {
+      if (!propertyIsEnumerable2.call(a, keysOfB[i])) keys2.push(keysOfB[i]);
+    }
+    return keys2;
   };
   function mergeParams(a, b) {
     const pending = [];
@@ -12407,14 +12676,23 @@
     headers: mergeHeaders
   };
   function mergeConfig(config1, config2) {
+    return mergeConfigs(config1, config2, false);
+  }
+  function mergeConfigWithUrl(config1, config2, url) {
+    const config = mergeConfigs(config1, config2, true);
+    config.url = url;
+    return config;
+  }
+  function mergeConfigs(config1, config2, skipUrl) {
     config1 = config1 || {};
     config2 = config2 || {};
     const config = /* @__PURE__ */ Object.create(null);
     Object.defineProperty(config, "hasOwnProperty", hasOwnPropertyDescriptor);
-    const keys2 = ownEnumerableKeys({ ...config1, ...config2 });
+    const keys2 = ownEnumerableKeysOfBoth(config1, config2);
     for (let i = 0, len = keys2.length; i < len; i++) {
       const prop = keys2[i];
       if (prop === "__proto__" || prop === "constructor" || prop === "prototype") continue;
+      if (skipUrl && prop === "url") continue;
       const merge2 = utils_default.hasOwnProp(mergeMap, prop) ? mergeMap[prop] : mergeDeepProperties;
       const a = utils_default.hasOwnProp(config1, prop) ? config1[prop] : void 0;
       const b = utils_default.hasOwnProp(config2, prop) ? config2[prop] : void 0;
@@ -13102,7 +13380,7 @@
   }
 
   // node_modules/@barchart/common-js/node_modules/axios/lib/env/data.js
-  var VERSION = "1.22.0";
+  var VERSION = "1.23.0";
 
   // node_modules/@barchart/common-js/node_modules/axios/lib/adapters/fetch.js
   var DEFAULT_CHUNK_SIZE = 64 * 1024;
@@ -13138,6 +13416,13 @@
     } catch (e) {
       return false;
     }
+  };
+  var getMultipartBoundary = (contentType) => {
+    if (!utils_default.isString(contentType) || !/^multipart\/form-data(?:\s*;|$)/i.test(contentType.trim())) {
+      return void 0;
+    }
+    const parameters = AxiosHeaders_default.parseParameters(contentType);
+    return utils_default.hasOwnProp(parameters, "boundary") && parameters.boundary !== "" ? parameters.boundary : void 0;
   };
   var ignoreRejection = (result) => {
     try {
@@ -13351,11 +13636,7 @@
           }
         }
         const formContentType = utils_default.isSpecCompliantForm(data) && AxiosHeaders_default.from(own2("headers")).getContentType();
-        let formBoundary;
-        if (utils_default.isString(formContentType) && /^multipart\/form-data(?:\s*;|$)/i.test(formContentType.trim())) {
-          const parameters = AxiosHeaders_default.parseParameters(formContentType);
-          if (utils_default.hasOwnProp(parameters, "boundary")) formBoundary = parameters.boundary;
-        }
+        const formBoundary = getMultipartBoundary(formContentType);
         if (utils_default.isSpecCompliantForm(data) && method !== "get" && method !== "head" && (hasMaxBodyLength || onUploadProgress && supportsRequestStream || formBoundary !== void 0)) {
           data = createMultipartBody(
             data,
@@ -13422,13 +13703,12 @@
           withCredentials = withCredentials ? "include" : "omit";
         }
         const isCredentialsSupported = isRequestSupported && "credentials" in Request.prototype;
-        if (utils_default.isFormData(data)) {
-          const contentType = headers.getContentType();
-          if (contentType && /^multipart\/form-data/i.test(contentType) && !/boundary=/i.test(contentType)) {
-            headers.delete("content-type");
-          }
+        if (utils_default.isFormData(data) && getMultipartBoundary(headers.getContentType()) === void 0) {
+          headers.delete("content-type");
         }
-        headers.set("User-Agent", "axios/" + VERSION, false);
+        if (!platform_default.hasStandardBrowserEnv && !platform_default.hasStandardBrowserWebWorkerEnv) {
+          headers.set("User-Agent", "axios/" + VERSION, false);
+        }
         const safeFetchOptions = fetchOptions == null ? fetchOptions : Object.assign(/* @__PURE__ */ Object.create(null), fetchOptions);
         if (safeFetchOptions) {
           delete safeFetchOptions.body;
@@ -13745,7 +14025,11 @@
     config.headers = AxiosHeaders_default.from(utils_default.getSafeProp(config, "headers"));
     config.data = transformData.call(config, config.transformRequest);
     if (["post", "put", "patch"].indexOf(config.method) !== -1) {
-      config.headers.setContentType("application/x-www-form-urlencoded", false);
+      const data = config.data;
+      config.headers.setContentType(
+        utils_default.isBlob(data) || utils_default.isFile(data) ? data.type || "application/octet-stream" : "application/x-www-form-urlencoded",
+        false
+      );
     }
     const adapter2 = adapters_default.getAdapter(config.adapter || defaults_default.adapter, config);
     assertValidRequestUrl(config, () => adapter2);
@@ -13929,12 +14213,14 @@
     }
     _request(configOrUrl, config) {
       if (typeof configOrUrl === "string") {
-        config = config || {};
-        config.url = configOrUrl;
+        config = mergeConfigWithUrl(
+          this.defaults,
+          utils_default.isObject(config) || utils_default.isFunction(config) ? config : {},
+          configOrUrl
+        );
       } else {
-        config = configOrUrl || {};
+        config = mergeConfig(this.defaults, configOrUrl || {});
       }
-      config = mergeConfig(this.defaults, config);
       const { transitional: transitional2, paramsSerializer, headers } = config;
       if (transitional2 !== void 0) {
         validator_default.assertOptions(
@@ -13977,7 +14263,8 @@
         config,
         {
           baseUrl: validators2.spelling("baseURL"),
-          withXsrfToken: validators2.spelling("withXSRFToken")
+          withXsrfToken: validators2.spelling("withXSRFToken"),
+          serializeErrorResponse: validators2.boolean
         },
         true
       );
@@ -15462,7 +15749,7 @@
   }
 
   // lib/adapters/AdapterForHttp.js
-  var _jwtProvider, _createAlertEndpoint, _retrieveAlertEndpoint, _retrieveAlertsEndpoint, _updateAlertEndpoint, _updateAlertsForUserEndpoint, _deleteAlertEndpoint, _retrieveTriggerEndpoint, _retrieveTriggersEndpoint, _updateTriggerEndpoint, _updateTriggersEndpoint, _createTemplateEndpoint, _retrieveTemplatesEndpoint, _updateTemplateEndpoint, _updateTemplateOrderEndpoint, _deleteTemplateEndpoint, _retrieveTargetsEndpoint, _retrievePropertiesEndpoint, _retrieveOperatorsEndpoint, _retrieveModifiersEndpoint, _retrievePublisherTypesEndpoint, _retrievePublisherTypeDefaultsEndpoint, _assignPublisherTypeDefaultEndpoint, _deletePublisherTypeDefaultEndpoint, _retrieveMarketDataConfigurationEndpoint, _assignMarketDataConfigurationEndpoint, _retrieveUserEndpoint, _retrieveVersionEndpoint, _scheduler2, _alertSubscriberMap, _triggerSubscriberMap, _templateSubscriberMap, _AdapterForHttp_instances, getRequestInterceptorForJwt_fn;
+  var _jwtProvider, _createAlertEndpoint, _retrieveAlertEndpoint, _retrieveAlertsEndpoint, _updateAlertEndpoint, _updateAlertsForUserEndpoint, _deleteAlertEndpoint, _retrieveTriggerEndpoint, _retrieveTriggersEndpoint, _updateTriggerEndpoint, _updateTriggersEndpoint, _createTemplateEndpoint, _retrieveTemplatesEndpoint, _updateTemplateEndpoint, _updateTemplateOrderEndpoint, _deleteTemplateEndpoint, _retrieveTargetsEndpoint, _retrievePropertiesEndpoint, _retrieveOperatorsEndpoint, _retrieveModifiersEndpoint, _retrievePublisherTypesEndpoint, _retrievePublisherTypeDefaultsEndpoint, _assignPublisherTypeDefaultEndpoint, _deletePublisherTypeDefaultEndpoint, _retrieveMarketDataConfigurationEndpoint, _assignMarketDataConfigurationEndpoint, _retrieveUserEndpoint, _retrieveVersionEndpoint, _scheduler2, _alertSubscriberMap, _triggerSubscriberMap, _templateSubscriberMap, _AdapterForHttp_instances, schedulePoll_fn, getRequestInterceptorForJwt_fn;
   var AdapterForHttp = class extends AdapterBase {
     constructor(host, port, secure, onAlertCreated, onAlertMutated, onAlertDeleted, onAlertTriggered, onTriggersCreated, onTriggersMutated, onTriggersDeleted, onTemplateCreated, onTemplateMutated, onTemplateDeleted, onConnectionStatusChanged) {
       super(host, port, secure, onAlertCreated, onAlertMutated, onAlertDeleted, onAlertTriggered, onTriggersCreated, onTriggersMutated, onTriggersDeleted, onTemplateCreated, onTemplateMutated, onTemplateDeleted, onConnectionStatusChanged);
@@ -15616,15 +15903,9 @@
       return Gateway.invoke(__privateGet(this, _retrieveAlertEndpoint), alert);
     }
     async retrieveAlerts(query) {
-      let alerts;
-      try {
-        alerts = await Gateway.invoke(__privateGet(this, _retrieveAlertsEndpoint), query);
-      } catch (e) {
-        console.error(e);
-        return [];
-      }
       const subscriber = getSubscriber(__privateGet(this, _alertSubscriberMap), query);
-      if (subscriber) {
+      const alerts = await Gateway.invoke(__privateGet(this, _retrieveAlertsEndpoint), query);
+      if (subscriber && !subscriber.disposed) {
         subscriber.processAlerts(alerts.map((a) => clone(a)));
       }
       return alerts;
@@ -15646,7 +15927,7 @@
       if (getSubscriber(__privateGet(this, _alertSubscriberMap), query) !== null) {
         throw new Error("An alert subscriber already exists");
       }
-      const subscriber = new AlertSubscriber(this, query, (action, delay) => __privateGet(this, _scheduler2).schedule(action, delay));
+      const subscriber = new AlertSubscriber(this, query, __privateMethod(this, _AdapterForHttp_instances, schedulePoll_fn).bind(this));
       subscriber.start();
       putSubscriber(__privateGet(this, _alertSubscriberMap), subscriber);
       return Disposable.fromAction(() => {
@@ -15658,12 +15939,7 @@
       return Gateway.invoke(__privateGet(this, _retrieveTriggerEndpoint), query);
     }
     async retrieveTriggers(query) {
-      const triggers = await Gateway.invoke(__privateGet(this, _retrieveTriggersEndpoint), query);
-      const subscriber = getSubscriber(__privateGet(this, _triggerSubscriberMap), query);
-      if (subscriber) {
-        subscriber.processTriggers(triggers.map((t) => clone(t)));
-      }
-      return triggers;
+      return Gateway.invoke(__privateGet(this, _retrieveTriggersEndpoint), query);
     }
     async updateTrigger(query) {
       return Gateway.invoke(__privateGet(this, _updateTriggerEndpoint), query);
@@ -15675,7 +15951,7 @@
       if (getSubscriber(__privateGet(this, _triggerSubscriberMap), query) !== null) {
         throw new Error("A trigger subscriber already exists");
       }
-      const subscriber = new TriggerSubscriber(this, query, (action, delay) => __privateGet(this, _scheduler2).schedule(action, delay));
+      const subscriber = new TriggerSubscriber(this, query, __privateMethod(this, _AdapterForHttp_instances, schedulePoll_fn).bind(this));
       subscriber.start();
       putSubscriber(__privateGet(this, _triggerSubscriberMap), subscriber);
       return Disposable.fromAction(() => {
@@ -15687,9 +15963,9 @@
       return Gateway.invoke(__privateGet(this, _createTemplateEndpoint), template);
     }
     async retrieveTemplates(query) {
-      const templates = await Gateway.invoke(__privateGet(this, _retrieveTemplatesEndpoint), query);
       const subscriber = getSubscriber(__privateGet(this, _templateSubscriberMap), query);
-      if (subscriber) {
+      const templates = await Gateway.invoke(__privateGet(this, _retrieveTemplatesEndpoint), query);
+      if (subscriber && !subscriber.disposed) {
         subscriber.processTemplates(templates.map((t) => clone(t)));
       }
       return templates;
@@ -15707,7 +15983,7 @@
       if (getSubscriber(__privateGet(this, _templateSubscriberMap), query) !== null) {
         throw new Error("A template subscriber already exists");
       }
-      const subscriber = new TemplateSubscriber(this, query, (action, delay) => __privateGet(this, _scheduler2).schedule(action, delay));
+      const subscriber = new TemplateSubscriber(this, query, __privateMethod(this, _AdapterForHttp_instances, schedulePoll_fn).bind(this));
       subscriber.start();
       putSubscriber(__privateGet(this, _templateSubscriberMap), subscriber);
       return Disposable.fromAction(() => {
@@ -15804,6 +16080,20 @@
   _triggerSubscriberMap = new WeakMap();
   _templateSubscriberMap = new WeakMap();
   _AdapterForHttp_instances = new WeakSet();
+  schedulePoll_fn = async function(action, delay) {
+    const scheduler = __privateGet(this, _scheduler2);
+    let started = false;
+    try {
+      await scheduler.schedule(() => {
+        started = true;
+        return action();
+      }, delay);
+    } catch (error) {
+      if (started || !scheduler.disposed) {
+        console.error("Unable to schedule HTTP polling.", error);
+      }
+    }
+  };
   getRequestInterceptorForJwt_fn = function() {
     return RequestInterceptor.fromDelegate(async (options, endpoint) => {
       try {
@@ -15837,6 +16127,9 @@
     subscribers[userId][systemId] = subscriber;
   }
   function deleteSubscriber(subscribers, subscriber) {
+    if (subscribers === null) {
+      return;
+    }
     const query = subscriber.getQuery();
     const userId = query.user_id;
     const systemId = query.alert_system;
@@ -15850,7 +16143,7 @@
       }));
     }, []);
   }
-  var _parent, _schedule, _query2, _alerts, _pollCounter, _started, _AlertSubscriber_instances, poll_fn;
+  var _parent, _schedule, _query2, _alerts, _initialized, _started, _AlertSubscriber_instances, poll_fn;
   var AlertSubscriber = class extends Disposable {
     constructor(parent, query, schedule) {
       super();
@@ -15859,13 +16152,13 @@
       __privateAdd(this, _schedule);
       __privateAdd(this, _query2);
       __privateAdd(this, _alerts);
-      __privateAdd(this, _pollCounter);
+      __privateAdd(this, _initialized);
       __privateAdd(this, _started);
       __privateSet(this, _parent, parent);
       __privateSet(this, _schedule, schedule);
       __privateSet(this, _query2, query);
       __privateSet(this, _alerts, {});
-      __privateSet(this, _pollCounter, 0);
+      __privateSet(this, _initialized, false);
       __privateSet(this, _started, false);
     }
     getQuery() {
@@ -15882,13 +16175,9 @@
       const createdAlerts = Object.keys(currentAlerts).filter((alertId) => !__privateGet(this, _alerts).hasOwnProperty(alertId)).map((alertId) => currentAlerts[alertId]);
       const deletedAlerts = Object.keys(__privateGet(this, _alerts)).filter((alertId) => !currentAlerts.hasOwnProperty(alertId)).map((alertId) => __privateGet(this, _alerts)[alertId]);
       const mutatedAlerts = alerts.filter((alert) => {
-        let returnVal = true;
         const alertId = alert.alert_id;
-        if (__privateGet(this, _alerts).hasOwnProperty(alertId)) {
-          const existing = __privateGet(this, _alerts)[alertId];
-          returnVal = existing.alert_state !== alert.alert_state || existing.last_trigger_date !== alert.last_trigger_date;
-        }
-        return returnVal;
+        const existing = __privateGet(this, _alerts)[alertId];
+        return __privateGet(this, _alerts).hasOwnProperty(alertId) && (existing.alert_state !== alert.alert_state || existing.last_trigger_date !== alert.last_trigger_date);
       });
       const triggeredAlerts = mutatedAlerts.filter((alert) => {
         let returnVal = false;
@@ -15908,8 +16197,10 @@
       deletedAlerts.forEach((alert) => {
         delete __privateGet(this, _alerts)[alert.alert_id];
       });
+      const initialSnapshot = !__privateGet(this, _initialized);
+      __privateSet(this, _initialized, true);
       createdAlerts.forEach((alert) => {
-        if (__privateGet(this, _pollCounter) === 0) {
+        if (initialSnapshot) {
           __privateGet(this, _parent)._onAlertMutated(alert);
         } else {
           __privateGet(this, _parent)._onAlertCreated(alert);
@@ -15946,7 +16237,7 @@
   _schedule = new WeakMap();
   _query2 = new WeakMap();
   _alerts = new WeakMap();
-  _pollCounter = new WeakMap();
+  _initialized = new WeakMap();
   _started = new WeakMap();
   _AlertSubscriber_instances = new WeakSet();
   poll_fn = function(delay) {
@@ -15954,17 +16245,19 @@
       return;
     }
     __privateGet(this, _schedule).call(this, async () => {
+      if (!__privateGet(this, _started)) {
+        return;
+      }
       try {
         await __privateGet(this, _parent).retrieveAlerts(__privateGet(this, _query2));
       } catch (e) {
-        return;
+        console.error("Unable to retrieve alerts during HTTP polling.");
       } finally {
-        __privateWrapper(this, _pollCounter)._++;
         __privateMethod(this, _AlertSubscriber_instances, poll_fn).call(this, delay || 5e3);
       }
     }, delay);
   };
-  var _parent2, _schedule2, _query3, _triggers, _pollCounter2, _started2, _TriggerSubscriber_instances, poll_fn2;
+  var _parent2, _schedule2, _query3, _triggers, _initialized2, _started2, _TriggerSubscriber_instances, processTriggers_fn, poll_fn2;
   var TriggerSubscriber = class extends Disposable {
     constructor(parent, query, schedule) {
       super();
@@ -15973,54 +16266,17 @@
       __privateAdd(this, _schedule2);
       __privateAdd(this, _query3);
       __privateAdd(this, _triggers);
-      __privateAdd(this, _pollCounter2);
+      __privateAdd(this, _initialized2);
       __privateAdd(this, _started2);
       __privateSet(this, _parent2, parent);
       __privateSet(this, _schedule2, schedule);
       __privateSet(this, _query3, query);
       __privateSet(this, _triggers, {});
-      __privateSet(this, _pollCounter2, 0);
+      __privateSet(this, _initialized2, false);
       __privateSet(this, _started2, false);
     }
     getQuery() {
       return __privateGet(this, _query3);
-    }
-    processTriggers(triggers) {
-      const extractKey = (trigger) => `${trigger.alert_id}-${trigger.trigger_date}`;
-      const currentTriggers = indexBy(triggers, (trigger) => extractKey(trigger));
-      const createdTriggers = Object.keys(currentTriggers).filter((key) => !__privateGet(this, _triggers).hasOwnProperty(key)).map((key) => currentTriggers[key]);
-      const deletedTriggers = Object.keys(__privateGet(this, _triggers)).filter((key) => !currentTriggers.hasOwnProperty(key)).map((key) => __privateGet(this, _triggers)[key]);
-      const mutatedTriggers = triggers.filter((trigger) => {
-        let returnVal = true;
-        const key = extractKey(trigger);
-        if (__privateGet(this, _triggers).hasOwnProperty(key)) {
-          const existing = __privateGet(this, _triggers)[key];
-          returnVal = existing.trigger_status !== trigger.trigger_status || existing.trigger_status_date !== trigger.trigger_status_date;
-        }
-        return returnVal;
-      });
-      createdTriggers.forEach((trigger) => {
-        __privateGet(this, _triggers)[extractKey(trigger)] = trigger;
-      });
-      mutatedTriggers.forEach((trigger) => {
-        __privateGet(this, _triggers)[extractKey(trigger)] = trigger;
-      });
-      deletedTriggers.forEach((trigger) => {
-        delete __privateGet(this, _triggers)[extractKey(trigger)];
-      });
-      if (createdTriggers.length > 0) {
-        if (__privateGet(this, _pollCounter2) === 0) {
-          __privateGet(this, _parent2)._onTriggersMutated(createdTriggers);
-        } else {
-          __privateGet(this, _parent2)._onTriggersCreated(createdTriggers);
-        }
-      }
-      if (mutatedTriggers.length > 0) {
-        __privateGet(this, _parent2)._onTriggersMutated(mutatedTriggers);
-      }
-      if (deletedTriggers.length > 0) {
-        __privateGet(this, _parent2)._onTriggersDeleted(deletedTriggers);
-      }
     }
     start() {
       if (__privateGet(this, _started2)) {
@@ -16043,25 +16299,65 @@
   _schedule2 = new WeakMap();
   _query3 = new WeakMap();
   _triggers = new WeakMap();
-  _pollCounter2 = new WeakMap();
+  _initialized2 = new WeakMap();
   _started2 = new WeakMap();
   _TriggerSubscriber_instances = new WeakSet();
+  processTriggers_fn = function(triggers) {
+    const extractKey = (trigger) => `${trigger.alert_id}-${trigger.trigger_date}`;
+    const currentTriggers = indexBy(triggers, (trigger) => extractKey(trigger));
+    const createdTriggers = Object.keys(currentTriggers).filter((key) => !__privateGet(this, _triggers).hasOwnProperty(key)).map((key) => currentTriggers[key]);
+    const deletedTriggers = Object.keys(__privateGet(this, _triggers)).filter((key) => !currentTriggers.hasOwnProperty(key)).map((key) => __privateGet(this, _triggers)[key]);
+    const mutatedTriggers = triggers.filter((trigger) => {
+      const key = extractKey(trigger);
+      const existing = __privateGet(this, _triggers)[key];
+      return __privateGet(this, _triggers).hasOwnProperty(key) && (existing.trigger_status !== trigger.trigger_status || existing.trigger_status_date !== trigger.trigger_status_date);
+    });
+    createdTriggers.forEach((trigger) => {
+      __privateGet(this, _triggers)[extractKey(trigger)] = trigger;
+    });
+    mutatedTriggers.forEach((trigger) => {
+      __privateGet(this, _triggers)[extractKey(trigger)] = trigger;
+    });
+    deletedTriggers.forEach((trigger) => {
+      delete __privateGet(this, _triggers)[extractKey(trigger)];
+    });
+    const initialSnapshot = !__privateGet(this, _initialized2);
+    __privateSet(this, _initialized2, true);
+    if (createdTriggers.length > 0) {
+      if (initialSnapshot) {
+        __privateGet(this, _parent2)._onTriggersMutated(createdTriggers);
+      } else {
+        __privateGet(this, _parent2)._onTriggersCreated(createdTriggers);
+      }
+    }
+    if (mutatedTriggers.length > 0) {
+      __privateGet(this, _parent2)._onTriggersMutated(mutatedTriggers);
+    }
+    if (deletedTriggers.length > 0) {
+      __privateGet(this, _parent2)._onTriggersDeleted(deletedTriggers);
+    }
+  };
   poll_fn2 = function(delay) {
     if (!__privateGet(this, _started2)) {
       return;
     }
     __privateGet(this, _schedule2).call(this, async () => {
+      if (!__privateGet(this, _started2)) {
+        return;
+      }
       try {
-        await __privateGet(this, _parent2).retrieveTriggers(__privateGet(this, _query3));
+        const triggers = await __privateGet(this, _parent2).retrieveTriggers(__privateGet(this, _query3));
+        if (__privateGet(this, _started2)) {
+          __privateMethod(this, _TriggerSubscriber_instances, processTriggers_fn).call(this, triggers.map((t) => clone(t)));
+        }
       } catch (e) {
         return;
       } finally {
-        __privateWrapper(this, _pollCounter2)._++;
         __privateMethod(this, _TriggerSubscriber_instances, poll_fn2).call(this, delay || 5e3);
       }
     }, delay);
   };
-  var _parent3, _schedule3, _query4, _templates, _pollCounter3, _started3, _TemplateSubscriber_instances, poll_fn3;
+  var _parent3, _schedule3, _query4, _templates, _initialized3, _started3, _TemplateSubscriber_instances, poll_fn3;
   var TemplateSubscriber = class extends Disposable {
     constructor(parent, query, schedule) {
       super();
@@ -16070,13 +16366,13 @@
       __privateAdd(this, _schedule3);
       __privateAdd(this, _query4);
       __privateAdd(this, _templates);
-      __privateAdd(this, _pollCounter3);
+      __privateAdd(this, _initialized3);
       __privateAdd(this, _started3);
       __privateSet(this, _parent3, parent);
       __privateSet(this, _schedule3, schedule);
       __privateSet(this, _query4, query);
       __privateSet(this, _templates, {});
-      __privateSet(this, _pollCounter3, 0);
+      __privateSet(this, _initialized3, false);
       __privateSet(this, _started3, false);
     }
     getQuery() {
@@ -16087,13 +16383,9 @@
       const createdTemplates = Object.keys(currentTemplates).filter((templateId) => !__privateGet(this, _templates).hasOwnProperty(templateId)).map((templateId) => currentTemplates[templateId]);
       const deletedTemplates = Object.keys(__privateGet(this, _templates)).filter((templateId) => !currentTemplates.hasOwnProperty(templateId)).map((templateId) => __privateGet(this, _templates)[templateId]);
       const mutatedTemplates = templates.filter((template) => {
-        let returnVal = true;
         const templateId = template.template_id;
-        if (__privateGet(this, _templates).hasOwnProperty(templateId)) {
-          const existing = __privateGet(this, _templates)[templateId];
-          returnVal = existing.version !== template.version;
-        }
-        return returnVal;
+        const existing = __privateGet(this, _templates)[templateId];
+        return __privateGet(this, _templates).hasOwnProperty(templateId) && existing.version !== template.version;
       });
       createdTemplates.forEach((template) => {
         __privateGet(this, _templates)[template.template_id] = template;
@@ -16104,8 +16396,10 @@
       deletedTemplates.forEach((template) => {
         delete __privateGet(this, _templates)[template.template_id];
       });
+      const initialSnapshot = !__privateGet(this, _initialized3);
+      __privateSet(this, _initialized3, true);
       createdTemplates.forEach((template) => {
-        if (__privateGet(this, _pollCounter3) === 0) {
+        if (initialSnapshot) {
           __privateGet(this, _parent3)._onTemplateMutated(template);
         } else {
           __privateGet(this, _parent3)._onTemplateCreated(template);
@@ -16139,7 +16433,7 @@
   _schedule3 = new WeakMap();
   _query4 = new WeakMap();
   _templates = new WeakMap();
-  _pollCounter3 = new WeakMap();
+  _initialized3 = new WeakMap();
   _started3 = new WeakMap();
   _TemplateSubscriber_instances = new WeakSet();
   poll_fn3 = function(delay) {
@@ -16147,12 +16441,14 @@
       return;
     }
     __privateGet(this, _schedule3).call(this, async () => {
+      if (!__privateGet(this, _started3)) {
+        return;
+      }
       try {
         await __privateGet(this, _parent3).retrieveTemplates(__privateGet(this, _query4));
       } catch (e) {
         return;
       } finally {
-        __privateWrapper(this, _pollCounter3)._++;
         __privateMethod(this, _TemplateSubscriber_instances, poll_fn3).call(this, delay || 5e3);
       }
     }, delay);
@@ -16207,6 +16503,7 @@
   var v4_default = v4;
 
   // lib/adapters/AdapterForSocketIo.js
+  var REQUEST_TIMEOUT_MILLISECONDS = 15e4;
   var _description4, _canTransmit, _canReceive, _canConnect, _canDisconnect;
   var ConnectionState = class {
     constructor(description, canTransmit, canReceive, canConnect, canDisconnect) {
@@ -16254,13 +16551,14 @@
   ConnectionState.Connected = new ConnectionState("connected", true, true, false, true);
   ConnectionState.Disconnecting = new ConnectionState("disconnecting", false, false, false, false);
   ConnectionState.Disconnected = new ConnectionState("disconnected", false, false, true, false);
-  var _socket, _connectionState, _requestMap, _alertSubscriberMap2, _triggerSubscriberMap2, _templateSubscriberMap2, _jwtProvider2, _AdapterForSocketIo_instances, sendToServer_fn, sendRequestToServer_fn, sendSubscriptionToServer_fn, changeConnectionState_fn;
+  var _socket, _connectionState, _rejectConnection, _requestMap, _alertSubscriberMap2, _triggerSubscriberMap2, _templateSubscriberMap2, _jwtProvider2, _AdapterForSocketIo_instances, sendToServer_fn, sendRequestToServer_fn, rejectRequests_fn, subscribe_fn, sendSubscriptionToServer_fn, changeConnectionState_fn;
   var AdapterForSocketIo = class extends AdapterBase {
     constructor(host, port, secure, onAlertCreated, onAlertMutated, onAlertDeleted, onAlertTriggered, onTriggersCreated, onTriggersMutated, onTriggersDeleted, onTemplateCreated, onTemplateMutated, onTemplateDeleted, onConnectionStatusChanged) {
       super(host, port, secure, onAlertCreated, onAlertMutated, onAlertDeleted, onAlertTriggered, onTriggersCreated, onTriggersMutated, onTriggersDeleted, onTemplateCreated, onTemplateMutated, onTemplateDeleted, onConnectionStatusChanged);
       __privateAdd(this, _AdapterForSocketIo_instances);
       __privateAdd(this, _socket);
       __privateAdd(this, _connectionState);
+      __privateAdd(this, _rejectConnection);
       __privateAdd(this, _requestMap);
       __privateAdd(this, _alertSubscriberMap2);
       __privateAdd(this, _triggerSubscriberMap2);
@@ -16268,55 +16566,60 @@
       __privateAdd(this, _jwtProvider2);
       __privateSet(this, _socket, null);
       __privateSet(this, _connectionState, ConnectionState.Disconnected);
-      __privateSet(this, _requestMap, {});
+      __privateSet(this, _rejectConnection, null);
+      __privateSet(this, _requestMap, /* @__PURE__ */ new Map());
       __privateSet(this, _alertSubscriberMap2, {});
       __privateSet(this, _triggerSubscriberMap2, {});
       __privateSet(this, _templateSubscriberMap2, {});
       __privateSet(this, _jwtProvider2, null);
     }
     async connect(jwtProvider) {
-      return build((resolve) => {
+      return build((resolve, reject) => {
         argumentIsOptional(jwtProvider, "jwtProvider", JwtProvider, "JwtProvider");
-        if (!__privateGet(this, _connectionState).getCanConnect()) {
+        if (this.disposed || !__privateGet(this, _connectionState).getCanConnect()) {
           throw new Error("Unable to connect.");
         }
         __privateSet(this, _jwtProvider2, jwtProvider || null);
+        __privateSet(this, _rejectConnection, reject);
         __privateMethod(this, _AdapterForSocketIo_instances, changeConnectionState_fn).call(this, ConnectionState.Connecting);
+        if (this.disposed) {
+          return;
+        }
         let protocol;
         if (this.secure) {
           protocol = "https";
         } else {
           protocol = "http";
         }
-        __privateSet(this, _socket, import_socket.default.connect(`${protocol}://${this.host}:${this.port}`, { transports: ["websocket"], secure: this.secure, forceNew: true }));
-        __privateGet(this, _socket).on("connect", () => {
-          __privateSet(this, _requestMap, {});
+        const socket = import_socket.default.connect(`${protocol}://${this.host}:${this.port}`, { transports: ["websocket"], secure: this.secure, forceNew: true });
+        __privateSet(this, _socket, socket);
+        let previouslyConnected = false;
+        socket.on("connect", () => {
+          if (socket !== __privateGet(this, _socket)) {
+            return;
+          }
           __privateMethod(this, _AdapterForSocketIo_instances, changeConnectionState_fn).call(this, ConnectionState.Connected);
+          __privateSet(this, _rejectConnection, null);
           resolve(this);
+          if (previouslyConnected && !this.disposed) {
+            const subscribers = [...getSubscribers2(__privateGet(this, _alertSubscriberMap2)), ...getSubscribers2(__privateGet(this, _triggerSubscriberMap2)), ...getSubscribers2(__privateGet(this, _templateSubscriberMap2))];
+            subscribers.forEach((subscriber) => __privateMethod(this, _AdapterForSocketIo_instances, subscribe_fn).call(this, subscriber));
+          }
+          previouslyConnected = true;
         });
-        __privateGet(this, _socket).on("reconnecting", () => {
+        socket.on("disconnect", () => {
+          if (socket === __privateGet(this, _socket)) {
+            __privateMethod(this, _AdapterForSocketIo_instances, rejectRequests_fn).call(this, new Error("The Socket.IO connection was disconnected."));
+          }
+        });
+        socket.on("reconnecting", () => {
           __privateMethod(this, _AdapterForSocketIo_instances, changeConnectionState_fn).call(this, ConnectionState.Connecting);
         });
-        __privateGet(this, _socket).on("reconnect", () => {
-          __privateMethod(this, _AdapterForSocketIo_instances, changeConnectionState_fn).call(this, ConnectionState.Connected);
-          getSubscribers2(__privateGet(this, _alertSubscriberMap2)).forEach((subscriber) => {
-            subscriber.subscribe();
-          });
-          getSubscribers2(__privateGet(this, _triggerSubscriberMap2)).forEach((subscriber) => {
-            subscriber.subscribe();
-          });
-          getSubscribers2(__privateGet(this, _templateSubscriberMap2)).forEach((subscriber) => {
-            subscriber.subscribe();
-          });
-        });
-        __privateGet(this, _socket).on("response", (data) => {
-          const requestId = data.requestId;
-          if (requestId) {
-            const requestCallback = __privateGet(this, _requestMap)[requestId];
-            if (requestCallback) {
-              delete __privateGet(this, _requestMap)[requestId];
-              requestCallback(data.response);
-            }
+        socket.on("response", (data) => {
+          const request = __privateGet(this, _requestMap).get(data.requestId);
+          if (request) {
+            __privateGet(this, _requestMap).delete(data.requestId);
+            request.resolve(data.response);
           }
         });
         __privateGet(this, _socket).on("alert/created", (alert) => {
@@ -16374,7 +16677,7 @@
         throw new Error("An alert subscriber already exists");
       }
       const subscriber = new AlertSubscriber2(this, query, __privateMethod(this, _AdapterForSocketIo_instances, sendSubscriptionToServer_fn).bind(this));
-      subscriber.subscribe();
+      __privateMethod(this, _AdapterForSocketIo_instances, subscribe_fn).call(this, subscriber);
       putSubscriber2(__privateGet(this, _alertSubscriberMap2), subscriber);
       return Disposable.fromAction(() => {
         deleteSubscriber2(__privateGet(this, _alertSubscriberMap2), subscriber);
@@ -16398,7 +16701,7 @@
         throw new Error("A trigger subscriber already exists");
       }
       const subscriber = new TriggerSubscriber2(this, query, __privateMethod(this, _AdapterForSocketIo_instances, sendSubscriptionToServer_fn).bind(this));
-      subscriber.subscribe();
+      __privateMethod(this, _AdapterForSocketIo_instances, subscribe_fn).call(this, subscriber);
       putSubscriber2(__privateGet(this, _triggerSubscriberMap2), subscriber);
       return Disposable.fromAction(() => {
         deleteSubscriber2(__privateGet(this, _triggerSubscriberMap2), subscriber);
@@ -16425,7 +16728,7 @@
         throw new Error("A template subscriber already exists");
       }
       const subscriber = new TemplateSubscriber2(this, query, __privateMethod(this, _AdapterForSocketIo_instances, sendSubscriptionToServer_fn).bind(this));
-      subscriber.subscribe();
+      __privateMethod(this, _AdapterForSocketIo_instances, subscribe_fn).call(this, subscriber);
       putSubscriber2(__privateGet(this, _templateSubscriberMap2), subscriber);
       return Disposable.fromAction(() => {
         deleteSubscriber2(__privateGet(this, _templateSubscriberMap2), subscriber);
@@ -16469,12 +16772,17 @@
       return __privateMethod(this, _AdapterForSocketIo_instances, sendRequestToServer_fn).call(this, "server/version", {});
     }
     _onDispose() {
-      if (__privateGet(this, _socket)) {
-        __privateGet(this, _socket).disconnect();
-        __privateSet(this, _socket, null);
-      }
-      __privateSet(this, _alertSubscriberMap2, {});
-      __privateSet(this, _triggerSubscriberMap2, {});
+      var _a4;
+      const error = new Error("The Socket.IO adapter was disposed.");
+      (_a4 = __privateGet(this, _rejectConnection)) == null ? void 0 : _a4.call(this, error);
+      __privateSet(this, _rejectConnection, null);
+      __privateMethod(this, _AdapterForSocketIo_instances, rejectRequests_fn).call(this, error);
+      const socket = __privateGet(this, _socket);
+      __privateSet(this, _socket, null);
+      socket == null ? void 0 : socket.disconnect();
+      __privateSet(this, _alertSubscriberMap2, null);
+      __privateSet(this, _triggerSubscriberMap2, null);
+      __privateSet(this, _templateSubscriberMap2, null);
     }
     toString() {
       return "[AdapterForSocketIo]";
@@ -16482,6 +16790,7 @@
   };
   _socket = new WeakMap();
   _connectionState = new WeakMap();
+  _rejectConnection = new WeakMap();
   _requestMap = new WeakMap();
   _alertSubscriberMap2 = new WeakMap();
   _triggerSubscriberMap2 = new WeakMap();
@@ -16489,9 +16798,11 @@
   _jwtProvider2 = new WeakMap();
   _AdapterForSocketIo_instances = new WeakSet();
   sendToServer_fn = async function(channel, payload, secure) {
-    if (!__privateGet(this, _connectionState).getCanTransmit()) {
+    const socket = __privateGet(this, _socket);
+    if (!(socket == null ? void 0 : socket.connected) || !__privateGet(this, _connectionState).getCanTransmit()) {
       throw new Error("Unable to send data. The socket is not connected.");
     }
+    const requests = __privateGet(this, _requestMap);
     let jwtData = null;
     if (!(__privateGet(this, _jwtProvider2) === null || !secure)) {
       const token = await __privateGet(this, _jwtProvider2).getToken();
@@ -16499,23 +16810,44 @@
       jwtData.token = token;
       jwtData.source = __privateGet(this, _jwtProvider2).source;
     }
+    if (requests !== __privateGet(this, _requestMap)) {
+      throw new Error("The Socket.IO connection was disconnected before sending data.");
+    }
     if (jwtData !== null) {
       payload.context = jwtData;
     }
-    return __privateGet(this, _socket).emit(channel, payload);
+    return socket.emit(channel, payload);
   };
   sendRequestToServer_fn = async function(channel, payload, secure) {
     const requestId = v4_default();
-    const response = build((resolve) => {
-      __privateGet(this, _requestMap)[requestId] = resolve;
+    const requests = __privateGet(this, _requestMap);
+    let timeoutToken;
+    const response = build((resolve, reject) => {
+      requests.set(requestId, { resolve, reject });
+      timeoutToken = setTimeout(() => reject(new Error("The Socket.IO request timed out.")), REQUEST_TIMEOUT_MILLISECONDS);
     });
     try {
-      await __privateMethod(this, _AdapterForSocketIo_instances, sendToServer_fn).call(this, "request/" + channel, { requestId, request: payload }, secure);
-    } catch (e) {
-      delete __privateGet(this, _requestMap)[requestId];
-      throw e;
+      const [result] = await Promise.all([response, __privateMethod(this, _AdapterForSocketIo_instances, sendToServer_fn).call(this, "request/" + channel, { requestId, request: payload }, secure)]);
+      return result;
+    } finally {
+      clearTimeout(timeoutToken);
+      requests.delete(requestId);
     }
-    return response;
+  };
+  rejectRequests_fn = function(error) {
+    const requests = __privateGet(this, _requestMap);
+    __privateSet(this, _requestMap, /* @__PURE__ */ new Map());
+    requests.forEach((request) => request.reject(error));
+    requests.clear();
+  };
+  subscribe_fn = async function(subscriber) {
+    try {
+      await subscriber.subscribe();
+    } catch (e) {
+      if (!this.disposed) {
+        console.error("Unable to initialize a Socket.IO subscription.");
+      }
+    }
   };
   sendSubscriptionToServer_fn = async function(channel, payload, secure) {
     return __privateMethod(this, _AdapterForSocketIo_instances, sendToServer_fn).call(this, "subscribe/" + channel, payload, secure);
@@ -16547,6 +16879,9 @@
     subscribers[userId][systemId] = subscriber;
   }
   function deleteSubscriber2(subscribers, subscriber) {
+    if (subscribers === null) {
+      return;
+    }
     const query = subscriber.getQuery();
     const userId = query.user_id;
     const systemId = query.alert_system;
@@ -16745,7 +17080,8 @@
 
   // lib/AlertManager.js
   var DEFAULT_SECURE_PORT = 443;
-  var _instrumentLookupCache, _instrumentLookupEndpoints, _host3, _port3, _secure2, _adapter, _adapterClazz, _connectPromise, _alertSubscriptionMap, _triggerSubscriptionMap, _templateSubscriptionMap, _connectionChangedEvent, _AlertManager_instances, checkDispose_fn, checkStatus_fn, onAlertCreated_fn, onAlertMutated_fn, onAlertDeleted_fn, onAlertTriggered_fn, onTemplateCreated_fn, onTemplateMutated_fn, onTemplateDeleted_fn, onTriggersCreated_fn, onTriggersMutated_fn, onTriggersDeleted_fn, onConnectionStatusChanged_fn, _AlertManager_static, start_fn, getMutationEvents_fn, cloneAlert_fn, buildInstrumentLookupEndpoint_fn, lookupInstrument_fn;
+  var CONNECTION_TIMEOUT_MILLISECONDS = 1e4;
+  var _instrumentLookupCache, _instrumentLookupEndpoints, _host3, _port3, _secure2, _adapter, _adapterClazz, _connectingAdapter, _pendingConnection, _alertSubscriptionMap, _triggerSubscriptionMap, _templateSubscriptionMap, _connectionChangedEvent, _AlertManager_instances, connectAdapter_fn, prepareAlert_fn, checkDispose_fn, checkStatus_fn, onAlertCreated_fn, onAlertMutated_fn, onAlertDeleted_fn, onAlertTriggered_fn, onTemplateCreated_fn, onTemplateMutated_fn, onTemplateDeleted_fn, onTriggersCreated_fn, onTriggersMutated_fn, onTriggersDeleted_fn, onConnectionStatusChanged_fn, _AlertManager_static, start_fn, getMutationEvents_fn, cloneAlert_fn, buildInstrumentLookupEndpoint_fn, lookupInstrument_fn;
   var _AlertManager = class _AlertManager extends Disposable {
     constructor(host, port, secure, adapterClazz) {
       super();
@@ -16755,7 +17091,8 @@
       __privateAdd(this, _secure2);
       __privateAdd(this, _adapter);
       __privateAdd(this, _adapterClazz);
-      __privateAdd(this, _connectPromise);
+      __privateAdd(this, _connectingAdapter);
+      __privateAdd(this, _pendingConnection);
       __privateAdd(this, _alertSubscriptionMap);
       __privateAdd(this, _triggerSubscriptionMap);
       __privateAdd(this, _templateSubscriptionMap);
@@ -16772,7 +17109,8 @@
       __privateSet(this, _secure2, secure);
       __privateSet(this, _adapter, null);
       __privateSet(this, _adapterClazz, adapterClazz);
-      __privateSet(this, _connectPromise, null);
+      __privateSet(this, _connectingAdapter, null);
+      __privateSet(this, _pendingConnection, null);
       __privateSet(this, _alertSubscriptionMap, {});
       __privateSet(this, _triggerSubscriptionMap, {});
       __privateSet(this, _templateSubscriptionMap, {});
@@ -16791,22 +17129,19 @@
     async connect(jwtProvider) {
       argumentIsRequired(jwtProvider, "jwtProvider", JwtProvider, "JwtProvider");
       __privateMethod(this, _AlertManager_instances, checkDispose_fn).call(this, "connect");
-      if (__privateGet(this, _connectPromise) !== null) {
-        return __privateGet(this, _connectPromise);
-      }
-      __privateSet(this, _connectPromise, (async () => {
-        try {
-          const AdapterClazz = __privateGet(this, _adapterClazz);
-          const adapter2 = new AdapterClazz(__privateGet(this, _host3), __privateGet(this, _port3), __privateGet(this, _secure2), __privateMethod(this, _AlertManager_instances, onAlertCreated_fn).bind(this), __privateMethod(this, _AlertManager_instances, onAlertMutated_fn).bind(this), __privateMethod(this, _AlertManager_instances, onAlertDeleted_fn).bind(this), __privateMethod(this, _AlertManager_instances, onAlertTriggered_fn).bind(this), __privateMethod(this, _AlertManager_instances, onTriggersCreated_fn).bind(this), __privateMethod(this, _AlertManager_instances, onTriggersMutated_fn).bind(this), __privateMethod(this, _AlertManager_instances, onTriggersDeleted_fn).bind(this), __privateMethod(this, _AlertManager_instances, onTemplateCreated_fn).bind(this), __privateMethod(this, _AlertManager_instances, onTemplateMutated_fn).bind(this), __privateMethod(this, _AlertManager_instances, onTemplateDeleted_fn).bind(this), __privateMethod(this, _AlertManager_instances, onConnectionStatusChanged_fn).bind(this));
-          await timeout(adapter2.connect(jwtProvider), 1e4, "Alert service is temporarily unavailable. Please try again later.");
-          __privateSet(this, _adapter, adapter2);
-        } catch (e) {
-          __privateSet(this, _connectPromise, null);
-          throw e;
-        }
+      if (__privateGet(this, _adapter) !== null) {
         return this;
-      })());
-      return __privateGet(this, _connectPromise);
+      }
+      if (__privateGet(this, _pendingConnection) !== null) {
+        return __privateGet(this, _pendingConnection);
+      }
+      let resolveAttempt;
+      const attempt = new Promise((resolve) => {
+        resolveAttempt = resolve;
+      });
+      __privateSet(this, _pendingConnection, attempt);
+      resolveAttempt(__privateMethod(this, _AlertManager_instances, connectAdapter_fn).call(this, jwtProvider));
+      return attempt;
     }
     /**
      * Registers a callback which will be invoked when the status of the
@@ -16927,61 +17262,13 @@
     async createAlert(alert) {
       __privateMethod(this, _AlertManager_instances, checkStatus_fn).call(this, "create alert");
       validate_default.alert.forCreate(alert);
-      const [properties2, operators2] = await Promise.all([
-        this.getProperties(),
-        this.getOperators()
-      ]);
-      const propertyMap = alert.conditions.reduce((map2, c) => {
-        const property = properties2.find((p) => p.property_id === c.property.property_id);
-        map2[property.property_id] = property;
-        return map2;
-      }, {});
-      const operatorMap = alert.conditions.reduce((map2, c) => {
-        const operator = operators2.find((o) => o.operator_id === c.operator.operator_id);
-        map2[operator.operator_id] = operator;
-        return map2;
-      }, {});
-      const instrumentMap = alert.conditions.reduce((map2, c) => {
-        var _a4;
-        const property = propertyMap[c.property.property_id];
-        if (property.target.type === "symbol") {
-          const symbol = c.property.target.identifier;
-          if (!map2.hasOwnProperty(symbol)) {
-            map2[symbol] = __privateMethod(_a4 = _AlertManager, _AlertManager_static, lookupInstrument_fn).call(_a4, symbol, alert.alert_system);
-          }
-        }
-        return map2;
-      }, {});
-      await Promise.all(alert.conditions.map(async (c, i) => {
-        const property = propertyMap[c.property.property_id];
-        const operator = operatorMap[c.operator.operator_id];
-        if (property.target.type !== "symbol") {
-          return;
-        }
-        const symbol = c.property.target.identifier;
-        const { instrument } = await instrumentMap[symbol];
-        validate_default.instrument.forCreate(symbol, instrument, property);
-        if (property.format === "price" && operator.operand_type === "number" && operator.operand_literal) {
-          let operandToParse = c.operator.operand;
-          if (string(operandToParse) && operandToParse.match(/^(-?)([0-9,]+)$/) !== null) {
-            operandToParse = operandToParse + ".0";
-          }
-          const unitcode = (0, import_baseCodeToUnitCode.default)(instrument.unitcode);
-          const price = (0, import_value.default)(operandToParse, unitcode, ",");
-          if (!number(price)) {
-            throw new Error("Condition [" + i + "] is invalid. The price cannot be parsed.");
-          }
-          c.operator.operand_display = c.operator.operand;
-          c.operator.operand_format = (0, import_price.default)(price, unitcode, "-", false, ",");
-          c.operator.operand = price;
-        }
-      }));
+      await __privateMethod(this, _AlertManager_instances, prepareAlert_fn).call(this, alert);
       return __privateGet(this, _adapter).createAlert(alert);
     }
     /**
-     * Performs a synthetic update operation on an existing alert. The
-     * existing alert is deleted. Then, a new alert is created in its
-     * place. The new alert will have the same identifier.
+     * Validates and prepares a replacement for an existing alert before
+     * deleting it. Then, the replacement is created. The backend assigns a new
+     * identifier to the replacement, use the ```alert_id``` of the returned alert.
      *
      * @public
      * @async
@@ -16991,8 +17278,10 @@
     async editAlert(alert) {
       __privateMethod(this, _AlertManager_instances, checkStatus_fn).call(this, "edit alert");
       validate_default.alert.forEdit(alert);
+      await __privateMethod(this, _AlertManager_instances, prepareAlert_fn).call(this, alert);
       await this.deleteAlert(alert);
-      return this.createAlert(alert);
+      __privateMethod(this, _AlertManager_instances, checkStatus_fn).call(this, "create alert");
+      return __privateGet(this, _adapter).createAlert(alert);
     }
     /**
      * Deletes an existing alert.
@@ -17074,7 +17363,7 @@
      * @async
      * @param {Object} query
      * @param {String} query.alert_id
-     * @param {String} query.trigger_date
+     * @param {Number} query.trigger_date
      * @returns {Promise<Schema.Trigger|null>}
      */
     async retrieveTrigger(query) {
@@ -17094,7 +17383,7 @@
      * @param {Object} query
      * @param {String} query.user_id
      * @param {String} query.alert_system
-     * @param {String=} query.trigger_date
+     * @param {Number=} query.trigger_date
      * @param {String=} query.trigger_status
      * @returns {Promise<Schema.Trigger[]>}
      */
@@ -17406,7 +17695,7 @@
      * @public
      * @async
      * @param {Schema.PublisherTypeDefault} publisherTypeDefault
-     * @returns {Promise<Schema.PublisherTypeDefault>}
+     * @returns {Promise<Schema.PublisherTypeDefault[]>}
      */
     async assignPublisherTypeDefault(publisherTypeDefault) {
       __privateMethod(this, _AlertManager_instances, checkStatus_fn).call(this, "assign publisher type default");
@@ -17420,7 +17709,7 @@
      * @public
      * @async
      * @param {Schema.PublisherTypeDefault} publisherTypeDefault
-     * @returns {Promise<Schema.PublisherTypeDefault>}
+     * @returns {Promise<Schema.PublisherTypeDefault[]>}
      */
     async deletePublisherTypeDefault(publisherTypeDefault) {
       __privateMethod(this, _AlertManager_instances, checkStatus_fn).call(this, "clear publisher type default");
@@ -17460,7 +17749,7 @@
      *
      * @public
      * @async
-     * @returns {Promise<String>}
+     * @returns {Promise<{semver: String}>}
      */
     async getServerVersion() {
       __privateMethod(this, _AlertManager_instances, checkStatus_fn).call(this, "get server version");
@@ -17728,6 +18017,8 @@
       return __privateMethod(_a4 = _AlertManager, _AlertManager_static, start_fn).call(_a4, new _AlertManager(Configuration.demoHost, DEFAULT_SECURE_PORT, true, adapterClazz), jwtProvider);
     }
     _onDispose() {
+      var _a4;
+      (_a4 = __privateGet(this, _connectingAdapter)) == null ? void 0 : _a4.dispose();
       if (__privateGet(this, _adapter)) {
         __privateGet(this, _adapter).dispose();
         __privateSet(this, _adapter, null);
@@ -17748,12 +18039,87 @@
   _secure2 = new WeakMap();
   _adapter = new WeakMap();
   _adapterClazz = new WeakMap();
-  _connectPromise = new WeakMap();
+  _connectingAdapter = new WeakMap();
+  _pendingConnection = new WeakMap();
   _alertSubscriptionMap = new WeakMap();
   _triggerSubscriptionMap = new WeakMap();
   _templateSubscriptionMap = new WeakMap();
   _connectionChangedEvent = new WeakMap();
   _AlertManager_instances = new WeakSet();
+  connectAdapter_fn = async function(jwtProvider) {
+    var _a4;
+    try {
+      const AdapterClazz = __privateGet(this, _adapterClazz);
+      const adapter2 = new AdapterClazz(__privateGet(this, _host3), __privateGet(this, _port3), __privateGet(this, _secure2), __privateMethod(this, _AlertManager_instances, onAlertCreated_fn).bind(this), __privateMethod(this, _AlertManager_instances, onAlertMutated_fn).bind(this), __privateMethod(this, _AlertManager_instances, onAlertDeleted_fn).bind(this), __privateMethod(this, _AlertManager_instances, onAlertTriggered_fn).bind(this), __privateMethod(this, _AlertManager_instances, onTriggersCreated_fn).bind(this), __privateMethod(this, _AlertManager_instances, onTriggersMutated_fn).bind(this), __privateMethod(this, _AlertManager_instances, onTriggersDeleted_fn).bind(this), __privateMethod(this, _AlertManager_instances, onTemplateCreated_fn).bind(this), __privateMethod(this, _AlertManager_instances, onTemplateMutated_fn).bind(this), __privateMethod(this, _AlertManager_instances, onTemplateDeleted_fn).bind(this), __privateMethod(this, _AlertManager_instances, onConnectionStatusChanged_fn).bind(this));
+      __privateSet(this, _connectingAdapter, adapter2);
+      __privateMethod(this, _AlertManager_instances, checkDispose_fn).call(this, "connect");
+      await timeout(adapter2.connect(jwtProvider), CONNECTION_TIMEOUT_MILLISECONDS, "Alert service is temporarily unavailable. Please try again later.");
+      __privateMethod(this, _AlertManager_instances, checkDispose_fn).call(this, "connect");
+      __privateSet(this, _adapter, adapter2);
+      return this;
+    } catch (error) {
+      try {
+        (_a4 = __privateGet(this, _connectingAdapter)) == null ? void 0 : _a4.dispose();
+      } catch (e) {
+        console.error("Unable to dispose the adapter after connecting failed.");
+      }
+      throw error;
+    } finally {
+      __privateSet(this, _connectingAdapter, null);
+      __privateSet(this, _pendingConnection, null);
+    }
+  };
+  prepareAlert_fn = async function(alert) {
+    const [properties2, operators2] = await Promise.all([
+      this.getProperties(),
+      this.getOperators()
+    ]);
+    const propertyMap = alert.conditions.reduce((map2, c) => {
+      const property = properties2.find((p) => p.property_id === c.property.property_id);
+      map2[property.property_id] = property;
+      return map2;
+    }, {});
+    const operatorMap = alert.conditions.reduce((map2, c) => {
+      const operator = operators2.find((o) => o.operator_id === c.operator.operator_id);
+      map2[operator.operator_id] = operator;
+      return map2;
+    }, {});
+    const instrumentMap = alert.conditions.reduce((map2, c) => {
+      var _a4;
+      const property = propertyMap[c.property.property_id];
+      if (property.target.type === "symbol") {
+        const symbol = c.property.target.identifier;
+        if (!map2.hasOwnProperty(symbol)) {
+          map2[symbol] = __privateMethod(_a4 = _AlertManager, _AlertManager_static, lookupInstrument_fn).call(_a4, symbol, alert.alert_system);
+        }
+      }
+      return map2;
+    }, {});
+    await Promise.all(alert.conditions.map(async (c, i) => {
+      const property = propertyMap[c.property.property_id];
+      const operator = operatorMap[c.operator.operator_id];
+      if (property.target.type !== "symbol") {
+        return;
+      }
+      const symbol = c.property.target.identifier;
+      const { instrument } = await instrumentMap[symbol];
+      validate_default.instrument.forCreate(symbol, instrument, property);
+      if (property.format === "price" && operator.operand_type === "number" && operator.operand_literal) {
+        let operandToParse = c.operator.operand;
+        if (string(operandToParse) && operandToParse.match(/^(-?)([0-9,]+)$/) !== null) {
+          operandToParse = operandToParse + ".0";
+        }
+        const unitcode = (0, import_baseCodeToUnitCode.default)(instrument.unitcode);
+        const price = (0, import_value.default)(operandToParse, unitcode, ",");
+        if (!number(price)) {
+          throw new Error("Condition [" + i + "] is invalid. The price cannot be parsed.");
+        }
+        c.operator.operand_display = c.operator.operand;
+        c.operator.operand_format = (0, import_price.default)(price, unitcode, "-", false, ",");
+        c.operator.operand = price;
+      }
+    }));
+  };
   checkDispose_fn = function(operation) {
     if (this.disposed) {
       throw new Error(`Unable to perform ${operation}, the alert manager has been disposed`);
@@ -17906,6 +18272,9 @@
     }
   };
   onConnectionStatusChanged_fn = function(status) {
+    if (this.disposed) {
+      return;
+    }
     try {
       __privateGet(this, _connectionChangedEvent).fire(status);
     } catch (e) {
@@ -17949,10 +18318,20 @@
       __privateGet(_AlertManager, _instrumentLookupEndpoints).set(host, __privateMethod(_a4 = _AlertManager, _AlertManager_static, buildInstrumentLookupEndpoint_fn).call(_a4, host));
     }
     const endpoint = __privateGet(_AlertManager, _instrumentLookupEndpoints).get(host);
-    if (!__privateGet(_AlertManager, _instrumentLookupCache).has(symbol)) {
-      __privateGet(_AlertManager, _instrumentLookupCache).set(symbol, Gateway.invoke(endpoint, { symbol }));
+    const cache = __privateGet(_AlertManager, _instrumentLookupCache);
+    let lookup = cache.get(symbol);
+    if (lookup === null) {
+      lookup = Gateway.invoke(endpoint, { symbol });
+      cache.set(symbol, lookup);
     }
-    return __privateGet(_AlertManager, _instrumentLookupCache).get(symbol);
+    try {
+      return await lookup;
+    } catch (error) {
+      if (cache.get(symbol) === lookup) {
+        cache.delete(symbol);
+      }
+      throw error;
+    }
   };
   __privateAdd(_AlertManager, _AlertManager_static);
   __privateAdd(_AlertManager, _instrumentLookupCache, new TimeMap(60 * 60 * 1e3));
