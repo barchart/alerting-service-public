@@ -43,12 +43,6 @@
 * Removed the [`jshint`](https://jshint.com/) dependency.
 * Removed the [`vinyl-buffer`](https://github.com/hughsk/vinyl-buffer) dependency.
 * Removed the [`vinyl-source-stream`](https://github.com/hughsk/vinyl-source-stream) dependency.
-* Replaced live demo service requests in the builder tests with local fixtures.
-* S3 uploads for documentation and browser examples set the `public-read` ACL explicitly.
-
-**Configuration Changes**
-
-* Development and CI use Yarn.
 
 ## 4.21.4
 **Other**
